@@ -5,10 +5,12 @@
 
 #include "layout.h"
 
-/* androidboot.selinux=permissive until the vendor policy is complete. */
+/* androidboot.selinux=permissive until the vendor policy is complete. printk.devkmsg=on: init and
+ * apexd log to the kernel before logd runs, and the rate limit dropped the lines that said why a boot
+ * stopped. */
 #define BASE_CMDLINE                                                                                \
 	"androidboot.hardware=pc androidboot.selinux=permissive firmware_class.path=/vendor/firmware " \
-	"console=tty0 loglevel=4"
+	"console=tty0 loglevel=4 printk.devkmsg=on"
 
 void build_kernel_cmdline(char *out, size_t cap, const char *folder, const char *extra)
 {
