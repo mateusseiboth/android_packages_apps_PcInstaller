@@ -79,6 +79,9 @@ static const struct {
 	{ "LineageOS (%s)", "quiet", is_always, find_kernel, find_initrd },
 	{ "LineageOS (%s), safe graphics", "nomodeset", is_always, find_kernel, find_initrd },
 	{ "LineageOS (%s), previous system", "pc.previous=1 quiet", has_previous, find_old_kernel, find_old_initrd },
+	/* adb on TCP 5555 from boot, as the live ISO's debug entry: with it an app on the PC itself reaches
+	 * a root shell (adb connect 127.0.0.1:5555, adb root), without Wi-Fi or a second computer. */
+	{ "LineageOS (%s), debug: adb over network", "androidboot.pc.adb=1", is_always, find_kernel, find_initrd },
 };
 
 static void put_variant(struct writer *w, const struct entry_params *p, size_t i, const char *indent)

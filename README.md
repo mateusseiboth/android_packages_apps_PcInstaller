@@ -92,7 +92,9 @@ core.img                         in the GPT BIOS boot partition, else the free s
 
 Every menu directory (EFI/LineageOS, pc-grub)
     entries/<id>.cfg             one per install: its entry plus a submenu with safe graphics (nomodeset)
-                                 and the previous system (pc.previous=1, with kernel.old/initrd.old.img when kept)
+                                 , the previous system (pc.previous=1, with kernel.old/initrd.old.img when kept)
+                                 and adb over the network (androidboot.pc.adb=1: a root shell from the PC itself
+                                 through adb connect 127.0.0.1:5555)
     grub.cfg                     rebuilt from all entries + the other systems found + (UEFI) firmware settings
 ```
 
