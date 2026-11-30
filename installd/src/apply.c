@@ -515,6 +515,7 @@ static const char *step_finish(struct apply_run *r)
 {
 	enter_step(r, "finish");
 	sync();
+	checkpoint_fs(r->folder);
 	r->done = r->total;
 	report(r);
 	return NULL;
@@ -594,6 +595,7 @@ int run_remove_patch(const struct apply_job *job, const char *name, const char *
 		*error = "io";
 	*error = *error ? *error : save_entry(r);
 	sync();
+	checkpoint_fs(r->folder);
 	end_run(r);
 	return *error ? -1 : 0;
 }

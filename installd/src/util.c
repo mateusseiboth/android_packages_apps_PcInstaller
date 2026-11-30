@@ -1,3 +1,4 @@
+#define _GNU_SOURCE
 #include "util.h"
 
 #include <errno.h>
@@ -6,6 +7,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/ioctl.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -122,4 +124,22 @@ int load_file(const char *path, size_t max, unsigned char **data, size_t *len)
 int is_trusted_uid(unsigned uid)
 {
 	return uid == 0 || uid % AID_USER_OFFSET == AID_SYSTEM;
+}
+
+#ifndef EXT4_IOC_CHECKPOINT
+#define EXT4_IOC_CHECKPOINT _IOW('f', 43, unsigned int)
+#endif
+
+/* syncfs commits the journal; EXT4_IOC_CHECKPOINT then writes its blocks to their final place, where
+ * GRUB's ext4 reader looks. Other file systems (FAT, NTFS, exFAT, btrfs, f2fs) have no ext4 journal:
+ * syncfs is all they need, and the ioctl fails harmlessly. */
+void checkpoint_fs(const char *path)
+{
+	int fd = open(path, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+	if (fd < 0)
+		return;
+	unsigned int flags = 0;
+	if (syncfs(fd) || ioctl(fd, EXT4_IOC_CHECKPOINT, &flags))
+		errno = 0;
+	close(fd);
 }

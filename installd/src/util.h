@@ -12,6 +12,10 @@ int is_dir(const char *path);
 int is_file(const char *path);
 /* Writes text to path.tmp, then renames it over path. */
 int save_text_file(const char *path, const char *text);
+
+/* Writes the file system of path to disk and, on ext4, checkpoints its journal (GRUB does not replay the
+ * journal: a kernel renamed in just before a restart would still look like the old one to it). */
+void checkpoint_fs(const char *path);
 /* write() until done; -1 on an error (errno set). */
 int write_all(int fd, const void *buf, size_t len);
 /* mkdir -p */

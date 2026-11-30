@@ -427,7 +427,7 @@ static const char *step_boot(struct run *r)
 static const char *step_finish(struct run *r)
 {
 	sync();
-	(void)r;
+	checkpoint_fs(r->folder);
 	return NULL;
 }
 
