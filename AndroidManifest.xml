@@ -31,7 +31,8 @@
             </intent-filter>
         </activity-alias>
         <!-- Installed system: also Settings > System > "System update", which opens whatever answers
-             SYSTEM_UPDATE_SETTINGS (LineageOS's Updater is left out of the image, Android.bp overrides). -->
+             SYSTEM_UPDATE_SETTINGS (LineageOS's Updater is left out of the image, Android.bp overrides).
+             Google Play services has an update screen of its own for it, at priority 1. -->
         <activity-alias
             android:name=".UpdatesEntry"
             android:targetActivity=".MainActivity"
@@ -42,7 +43,7 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <intent-filter>
+            <intent-filter android:priority="10">
                 <action android:name="android.settings.SYSTEM_UPDATE_SETTINGS" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
