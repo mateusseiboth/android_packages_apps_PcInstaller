@@ -24,6 +24,9 @@
 #define BOOT_WEIGHT (8ULL << 20)
 #define MAX_PATCHES 32
 #define PATCH_JSON_EXTRA 128
+/* What Android parsed from each app's manifest. A patch keeps the build's fingerprint, so Android would go on
+ * with the manifest (and the resource numbers in it) of the app that was there before. Made again on boot. */
+#define PACKAGE_CACHE "/data/system/package_cache"
 
 struct apply_run {
 	const struct apply_job *job;
@@ -514,6 +517,7 @@ static const char *step_boot(struct apply_run *r)
 static const char *step_finish(struct apply_run *r)
 {
 	enter_step(r, "finish");
+	remove_tree(PACKAGE_CACHE);
 	sync();
 	checkpoint_fs(r->folder);
 	r->done = r->total;
@@ -594,6 +598,7 @@ int run_remove_patch(const struct apply_job *job, const char *name, const char *
 	if (!*error && drop_patch(r, name))
 		*error = "io";
 	*error = *error ? *error : save_entry(r);
+	remove_tree(PACKAGE_CACHE);
 	sync();
 	checkpoint_fs(r->folder);
 	end_run(r);
