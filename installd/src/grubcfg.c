@@ -78,6 +78,9 @@ static const struct {
 } VARIANTS[] = {
 	{ "LineageOS (%s)", "quiet", is_always, find_kernel, find_initrd },
 	{ "LineageOS (%s), safe graphics", "nomodeset", is_always, find_kernel, find_initrd },
+	/* Laptops with an NVIDIA card next to the integrated GPU: NVIDIA is not supported yet, and with nouveau
+	 * on it the system could start on that card and keep restarting its graphics. */
+	{ "LineageOS (%s), NVIDIA", "nouveau.modeset=0 quiet", is_always, find_kernel, find_initrd },
 	{ "LineageOS (%s), previous system", "pc.previous=1 quiet", has_previous, find_old_kernel, find_old_initrd },
 	/* adb on TCP 5555 from boot, as the live ISO's debug entry: with it an app on the PC itself reaches
 	 * a root shell (adb connect 127.0.0.1:5555, adb root), without Wi-Fi or a second computer. */

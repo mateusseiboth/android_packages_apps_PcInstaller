@@ -33,10 +33,10 @@ static void an_install_entry_finds_its_own_folder(void)
 	struct entry_params p = { "lineage", "0123abcd", "Dados", 0 };
 	CHECK(!build_install_entry(e, sizeof e, &p));
 	CHECK(strstr(e, "menuentry \"LineageOS (Dados)\" --id lineage-0123abcd {\n") == e);
-	CHECK(count(e, "search --no-floppy --set=root --file /lineage/install-0123abcd.id\n") == 3);
-	CHECK(count(e, "linux /lineage/kernel ") == 3);
-	CHECK(count(e, "initrd /lineage/initrd.img") == 3);
-	CHECK(count(e, "pc.src=lineage pc.id=0123abcd") == 3);
+	CHECK(count(e, "search --no-floppy --set=root --file /lineage/install-0123abcd.id\n") == 4);
+	CHECK(count(e, "linux /lineage/kernel ") == 4);
+	CHECK(count(e, "initrd /lineage/initrd.img") == 4);
+	CHECK(count(e, "pc.src=lineage pc.id=0123abcd") == 4);
 	CHECK(count(e, " nomodeset") == 1);
 	CHECK(count(e, " androidboot.pc.adb=1") == 1);
 	CHECK(strstr(e, "submenu \"LineageOS (Dados): more options\"") != NULL);
@@ -49,7 +49,7 @@ static void offers_the_previous_system_after_an_update(void)
 	char e[4096];
 	struct entry_params p = { "lineage", "0123abcd", "Dados", 1 };
 	build_install_entry(e, sizeof e, &p);
-	CHECK(count(e, "menuentry ") == 4);
+	CHECK(count(e, "menuentry ") == 5);
 	CHECK(count(e, "pc.previous=1") == 1);
 }
 

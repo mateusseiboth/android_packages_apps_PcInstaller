@@ -91,7 +91,8 @@ core.img                         in the GPT BIOS boot partition, else the free s
 <partition>/pc-grub/mbr-<disk>.bak  the boot code GRUB replaced
 
 Every menu directory (EFI/LineageOS, pc-grub)
-    entries/<id>.cfg             one per install: its entry plus a submenu with safe graphics (nomodeset)
+    entries/<id>.cfg             one per install: its entry plus a submenu with safe graphics (nomodeset), NVIDIA
+                                 (nouveau.modeset=0, for laptops with an NVIDIA card: not supported yet)
                                  , the previous system (pc.previous=1, with kernel.old/initrd.old.img when kept)
                                  and adb over the network (androidboot.pc.adb=1: a root shell from the PC itself
                                  through adb connect 127.0.0.1:5555)
