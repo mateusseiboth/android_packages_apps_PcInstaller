@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <unistd.h>
 
 #include "fsprobe.h"
 #include "plan.h"
@@ -236,6 +237,39 @@ static int parse_mount_device(const char *mountinfo, const char *mountpoint, uns
 	return found;
 }
 
+/* The device the mountpoint was mounted from, as mountinfo names it: "... - btrfs /dev/nvme0n1p3 ...". */
+static int parse_mount_source(const char *mountinfo, const char *mountpoint, char *out, size_t cap)
+{
+	int found = -1;
+	for (const char *line = mountinfo; line && *line; line = strchr(line, '\n') ? strchr(line, '\n') + 1 : NULL) {
+		char point[64], source[64];
+		const char *end = strchr(line, '\n'), *dash = strstr(line, " - ");
+		if (sscanf(line, "%*u %*u %*s %*s %63s", point) != 1 || strcmp(point, mountpoint))
+			continue;
+		if (!dash || (end && dash > end) || sscanf(dash, " - %*s /dev/%63s", source) != 1)
+			continue;
+		snprintf(out, cap, "%s", strrchr(source, '/') ? strrchr(source, '/') + 1 : source);
+		found = 0;
+	}
+	return found;
+}
+
+/* btrfs has device numbers of its own (0:NN), which name no disk: the partition is what one of the install
+ * folder's mounts came from. Loop devices are images in it. */
+static int find_mounted_partition(const struct sys_env *env, const char *mountinfo, char *out, size_t cap)
+{
+	static const char *const POINTS[] = { "/", "/data", "/metadata" };
+	for (size_t i = 0; i < sizeof POINTS / sizeof *POINTS; i++) {
+		char path[PATH_MAX];
+		if (parse_mount_source(mountinfo, POINTS[i], out, cap) || !strncmp(out, "loop", 4))
+			continue;
+		snprintf(path, sizeof path, "%s/class/block/%s", env->sysfs, out);
+		if (!access(path, F_OK))
+			return 0;
+	}
+	return -1;
+}
+
 /* / is system.img through a loop device, or the system/ folder bound from the partition itself. With patches
  * or add-ons / is an overlay, which has no disk behind it: /data then tells the partition, since the user data
  * (userdata/ or data.img) always lives in the install folder too. */
@@ -251,7 +285,9 @@ static int find_root_partition(const struct sys_env *env, const struct sys_ops *
 	snprintf(loop, sizeof loop, "loop%u", minor);
 	if (major == LOOP_MAJOR && ops->find_loop_backing(env, loop, &major, &minor))
 		return -1;
-	return read_device_name(env, major, minor, out, cap);
+	if (!read_device_name(env, major, minor, out, cap))
+		return 0;
+	return find_mounted_partition(env, mountinfo, out, cap);
 }
 
 int find_running_install(const struct sys_env *env, const struct sys_ops *ops, struct running_install *out)
