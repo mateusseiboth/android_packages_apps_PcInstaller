@@ -189,7 +189,8 @@ static int swap_in_kernel(struct run *r)
 
 static const char *step_kernel(struct run *r)
 {
-	return copy_to_tmp(r, KERNEL_FILE) || copy_to_tmp(r, INITRD_FILE) || swap_in_kernel(r) ? "copy_failed" : NULL;
+	return copy_to_tmp(r, KERNEL_FILE) || copy_to_tmp(r, INITRD_FILE) || swap_in_kernel(r) ||
+	       copy_into_folder(r, UPDATE_KEY) ? "copy_failed" : NULL;
 }
 
 /* ---- system: rotate, write, roll back ------------------------------------------------- */
@@ -522,7 +523,7 @@ static const char *const INSTALL_FILES[] = {
 	"kernel",     "kernel.tmp",	"initrd.img",	  "initrd.img.tmp", "system.img", "system.img.tmp", "system",
 	"system.tmp", "system.old.img", "system.old",	  "data.img",	    "data.img.tmp", "userdata",
 	KERNEL_OLD,   INITRD_OLD,	SYSTEM_NEW_IMAGE, SYSTEM_NEW_IMAGE ".tmp", SYSTEM_NEW_DIR, SYSTEM_NEW_DIR ".tmp",
-	UPDATE_LOCALE, UPDATE_LOCALE ".tmp", PATCHES_DIR,
+	UPDATE_LOCALE, UPDATE_LOCALE ".tmp", PATCHES_DIR, UPDATE_KEY, UPDATE_KEY ".tmp",
 };
 
 static void read_install_id(struct run *r)

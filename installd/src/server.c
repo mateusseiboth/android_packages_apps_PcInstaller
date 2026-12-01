@@ -13,6 +13,7 @@
 #include "disks.h"
 #include "efiboot.h"
 #include "install.h"
+#include "layout.h"
 #include "mok.h"
 #include "package.h"
 #include "plan.h"
@@ -476,22 +477,33 @@ static const char *open_running(const struct request *q, struct apply_job *job)
 	return NULL;
 }
 
-/* The builder's certificate that the installer put on the ESP next to GRUB (efifiles.c). */
-static int load_certificate(struct server *s, const struct partition *target, unsigned char **der, size_t *len)
+/* name, on partition p mounted at work/<mount_name> (read-only, or read-write for the running install's
+ * partition: the kernel refuses a second mount of it in another mode). */
+static int load_from_partition(struct server *s, const struct partition *p, const char *mount_name, int read_only,
+			       const char *name, unsigned char **der, size_t *len)
 {
-	const struct partition *esp = find_esp(s->parts, s->count, target);
 	char dev[PATH_MAX], dir[PATH_MAX / 2], path[PATH_MAX];
-	if (!esp)
-		return -1;
-	snprintf(dev, sizeof dev, "%s/%s", s->env->dev_dir, esp->name);
-	snprintf(dir, sizeof dir, "%s/esp", s->env->work);
+	snprintf(dev, sizeof dev, "%s/%s", s->env->dev_dir, p->name);
+	snprintf(dir, sizeof dir, "%s/%s", s->env->work, mount_name);
 	make_dirs(dir, 0700);
-	if (s->ops->mount(s->env, dev, dir, find_mount_type(esp->fs), 1))
+	if (s->ops->mount(s->env, dev, dir, find_mount_type(p->fs), read_only))
 		return -1;
-	snprintf(path, sizeof path, "%s/" CERT_PATH, dir);
+	snprintf(path, sizeof path, "%s/%s", dir, name);
 	int failed = load_file(path, MAX_KEY_BYTES, der, len);
 	s->ops->umount(s->env, dir);
 	return failed;
+}
+
+/* The builder's certificate that the installer put on the ESP next to GRUB (efifiles.c), else the copy in
+ * the install folder (installs from 20261201 on keep one there, BIOS ones included). */
+static int load_certificate(struct server *s, const struct partition *target, unsigned char **der, size_t *len)
+{
+	const struct partition *esp = find_esp(s->parts, s->count, target);
+	char folder_key[PATH_MAX];
+	if (esp && !load_from_partition(s, esp, "esp", 1, CERT_PATH, der, len))
+		return 0;
+	snprintf(folder_key, sizeof folder_key, "%s/" UPDATE_KEY, s->running.folder);
+	return load_from_partition(s, target, "key", 0, folder_key, der, len);
 }
 
 static const char *open_request_package(const struct request *q, struct apply_job *job, struct package *pkg)

@@ -12,6 +12,9 @@
 #define SYSTEM_NEW_DIR "system.new"
 #define PATCHES_DIR "patches"
 #define UPDATE_LOCALE "update-locale"
+/* The builder's certificate, kept in the install folder too: it checks update packages when no ESP of the
+ * install's disk has EFI/LineageOS (a BIOS install, or a disk whose only ESP is elsewhere). */
+#define UPDATE_KEY "ENROLL_THIS_KEY_IN_MOKMANAGER.der"
 
 /* PREVIOUS_* flags (grubcfg.h) from what the folder at dir holds: a previous or staged system, and the
  * kernel and initrd from before the last update or kernel patch. */
