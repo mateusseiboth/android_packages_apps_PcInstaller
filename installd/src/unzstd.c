@@ -124,12 +124,16 @@ int write_unzstd(struct unzstd *z, const void *data, size_t len)
 	return failed;
 }
 
-/* A full output buffer may leave more in the decoder; after that, the last frame must be complete. */
+/*
+ * A full output buffer may leave more in the decoder; after that, the last frame must be complete.
+ * A finished frame (last 0) has nothing left: asking again would start a new frame and turn an
+ * image of an exact multiple of OUT_SIZE into a bad stream.
+ */
 static int flush(struct unzstd *z)
 {
 	struct zstd_in in = { NULL, 0, 0 };
 	int failed = 0;
-	while (!failed && z->is_full)
+	while (!failed && z->is_full && z->last)
 		failed = drain(z, &in);
 	return failed ? failed : z->last ? UNZSTD_BAD_STREAM : 0;
 }
