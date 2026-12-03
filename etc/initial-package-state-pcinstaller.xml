@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 14+ installs system apps with a launcher entry as stopped (config_stopSystemPackagesByDefault),
+     and a stopped app gets no BOOT_COMPLETED: LauncherEntry.OnBoot never ran for the first user, who kept
+     "Install LineageOS" instead of "System updates" (PcInstaller issue #1). -->
+<config>
+    <initial-package-state package="org.lineageos.pcinstaller" stopped="false" />
+</config>

@@ -57,8 +57,16 @@ android_app {
     },
     required: [
         "pc-installd",
+        "initial-package-state-pcinstaller.xml",
         "privapp-permissions-pcinstaller.xml",
     ],
+}
+
+prebuilt_etc {
+    name: "initial-package-state-pcinstaller.xml",
+    src: "etc/initial-package-state-pcinstaller.xml",
+    sub_dir: "sysconfig",
+    system_ext_specific: true,
 }
 
 prebuilt_etc {
