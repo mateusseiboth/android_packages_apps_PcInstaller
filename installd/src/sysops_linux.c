@@ -94,7 +94,9 @@ static int linux_make_ext4(const struct sys_env *env, const char *image)
 {
 	pid_t pid = fork();
 	if (pid == 0) {
-		execlp(env->mke2fs, env->mke2fs, "-q", "-F", "-t", "ext4", "-b", "4096", "-L", "data", image, (char *)NULL);
+		/* fs-verity on Android's data: apps are installed with verified files (#123). */
+		execlp(env->mke2fs, env->mke2fs, "-q", "-F", "-t", "ext4", "-b", "4096", "-O", "verity", "-L", "data", image,
+		       (char *)NULL);
 		_exit(127);
 	}
 	int status = 0;
