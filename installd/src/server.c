@@ -560,10 +560,11 @@ static const char *handle_package_info(const struct request *q)
 	return error;
 }
 
+/* A BCP 47 tag; Android's regional preferences make it long ("es-MX-u-fw-sun-ms-metric-mu-celsius"). */
 static int is_valid_locale(const char *locale)
 {
 	size_t n = strspn(locale, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_");
-	return !locale[n] && n < 32;
+	return !locale[n] && n < 128;
 }
 
 static const char *handle_apply_package(const struct request *q)

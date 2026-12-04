@@ -53,7 +53,9 @@ fun InstallerApp(viewModel: InstallerViewModel, isLive: Boolean, onReboot: () ->
     val state by viewModel.state.collectAsStateWithLifecycle()
     val busy by viewModel.busy.collectAsStateWithLifecycle()
     val resolver = LocalContext.current.applicationContext.contentResolver
-    val locale = LocalConfiguration.current.locales[0].toLanguageTag()
+    // Regional preferences add "-u-" extensions ("es-MX-u-fw-sun-ms-metric-mu-celsius"); the boot screen
+    // only reads the language, and pc-installd refuses long tags.
+    val locale = LocalConfiguration.current.locales[0].stripExtensions().toLanguageTag()
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let { viewModel.readPackage(openerOf(resolver, it)) }
     }
