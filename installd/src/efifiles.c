@@ -86,9 +86,22 @@ int is_fallback_free(const char *esp)
 	return lstat(build_path(esp, EFI_FALLBACK_DIR, "BOOTX64.EFI"), &st) || is_our_fallback(esp);
 }
 
+/*
+ * GRUB started from EFI/BOOT looks for its grub.cfg there, not in EFI/LineageOS: with Secure Boot on,
+ * firmware such as the Surface's boots the fallback path and stopped at the grub> prompt (#137).
+ */
+static const char FALLBACK_MENU[] = "search --no-floppy --set=root --file /" EFI_MENU_DIR "/grub.cfg\n"
+				    "configfile /" EFI_MENU_DIR "/grub.cfg\n";
+
+int save_fallback_menu(const char *esp)
+{
+	return save_text_file(build_path(esp, EFI_FALLBACK_DIR, "grub.cfg"), FALLBACK_MENU);
+}
+
 int save_fallback_files(const char *src_dir, const char *esp)
 {
-	return copy_all(src_dir, esp, EFI_FALLBACK_DIR, FALLBACK_FILES, COUNT(FALLBACK_FILES));
+	return copy_all(src_dir, esp, EFI_FALLBACK_DIR, FALLBACK_FILES, COUNT(FALLBACK_FILES)) ||
+	       save_fallback_menu(esp) ? -1 : 0;
 }
 
 void remove_fallback_files(const char *esp)
@@ -96,6 +109,7 @@ void remove_fallback_files(const char *esp)
 	char dir[PATH_MAX];
 	for (size_t i = 0; i < COUNT(FALLBACK_FILES); i++)
 		unlink(build_path(esp, EFI_FALLBACK_DIR, FALLBACK_FILES[i].to));
+	unlink(build_path(esp, EFI_FALLBACK_DIR, "grub.cfg"));
 	snprintf(dir, sizeof dir, "%s/%s", esp, EFI_FALLBACK_DIR);
 	rmdir(dir);
 }

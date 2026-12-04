@@ -15,4 +15,6 @@ int is_our_fallback(const char *esp);
 /* No BOOTX64.EFI yet, or ours; decide before save_efi_files replaces our GRUB. */
 int is_fallback_free(const char *esp);
 int save_fallback_files(const char *src_dir, const char *esp);
+/* EFI/BOOT/grub.cfg, which hands over to the menu in EFI/LineageOS. */
+int save_fallback_menu(const char *esp);
 void remove_fallback_files(const char *esp);

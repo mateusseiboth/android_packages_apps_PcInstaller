@@ -8,6 +8,7 @@
 #include <string.h>
 #include <unistd.h>
 
+#include "efifiles.h"
 #include "grubcfg.h"
 #include "util.h"
 
@@ -147,6 +148,16 @@ static void find_default_key(const char *dir, char ids[][64], int count, const c
 	build_install_key(out, cap, find_default(ids, count, default_id ? default_id : kept));
 }
 
+/* An install from before #137 has our loader in EFI/BOOT without the grub.cfg that hands over to the
+ * menu: each time the menu is written, the ESP (two folders above EFI/LineageOS) gets it too. */
+static void save_fallback_menu_for(const char *dir)
+{
+	char esp[PATH_MAX];
+	snprintf(esp, sizeof esp, "%s/../..", dir);
+	if (is_our_fallback(esp))
+		save_fallback_menu(esp);
+}
+
 static int save_menu(const char *dir, const char *const *entries, int count, const char *others,
 		     const struct menu_choice *choice, int is_efi)
 {
@@ -155,6 +166,8 @@ static int save_menu(const char *dir, const char *const *entries, int count, con
 	snprintf(path, sizeof path, "%s/grub.cfg", dir);
 	int failed = !menu || build_chosen_menu(menu, MENU_MAX, &m, choice) || save_text_file(path, menu);
 	free(menu);
+	if (!failed && is_efi)
+		save_fallback_menu_for(dir);
 	return failed ? -1 : 0;
 }
 
