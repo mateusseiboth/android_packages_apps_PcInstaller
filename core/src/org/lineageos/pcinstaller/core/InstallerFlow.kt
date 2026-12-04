@@ -1,7 +1,8 @@
 package org.lineageos.pcinstaller.core
 
 enum class Screen {
-    WELCOME, LOADING, PARTITIONS, FORMS, SUMMARY, INSTALLING, DONE, REMOVED, FAILED, UPDATE_HOME, UPDATE_FOUND, PACKAGE
+    WELCOME, LOADING, PARTITIONS, FORMS, SUMMARY, INSTALLING, DONE, REMOVED, FAILED, UPDATE_HOME, UPDATE_FOUND, PACKAGE,
+    BOOT_MENU,
 }
 
 /** The key shim needs to start our GRUB with Secure Boot on: nothing to do, offer it, or queued for MokManager. */
@@ -39,6 +40,9 @@ data class FlowState(
     val offer: Offer? = null,
     /** While Task.DOWNLOAD runs. */
     val download: DownloadProgress? = null,
+    /** The startup menu screen: what pc-installd read (null while loading), and the install to remove. */
+    val bootMenu: BootMenu? = null,
+    val installToRemove: BootEntry? = null,
 ) {
     fun keyStep(): KeyStep = when {
         source?.uefi != true -> KeyStep.NONE
@@ -100,6 +104,12 @@ sealed interface FlowEvent {
     data object DownloadStarted : FlowEvent
     data class DownloadFailed(val error: InstallError) : FlowEvent
     data class DownloadProgressed(val progress: DownloadProgress) : FlowEvent
+    data object BootMenuOpened : FlowEvent
+    data class BootMenuLoaded(val menu: BootMenu) : FlowEvent
+    /** A change failed or the menu could not be read; the screen keeps what it showed. */
+    data class BootMenuFailed(val error: InstallError) : FlowEvent
+    data class InstallRemoveAsked(val entry: BootEntry) : FlowEvent
+    data object InstallRemoveCancelled : FlowEvent
 }
 
 /** The installer's screens as a pure state machine; the view model runs the daemon calls and feeds events. */
@@ -112,6 +122,7 @@ object InstallerFlow {
         Screen.FAILED to Screen.WELCOME,
         Screen.UPDATE_FOUND to Screen.UPDATE_HOME,
         Screen.PACKAGE to Screen.UPDATE_HOME,
+        Screen.BOOT_MENU to Screen.UPDATE_HOME,
     )
     private val FINISHED = mapOf(
         Task.INSTALL to Screen.DONE, Task.UPDATE to Screen.DONE, Task.REMOVE to Screen.REMOVED,
@@ -154,6 +165,11 @@ object InstallerFlow {
         FlowEvent.DownloadStarted -> startTask(s.copy(error = null, download = null), Task.DOWNLOAD)
         is FlowEvent.DownloadFailed -> s.copy(screen = Screen.UPDATE_HOME, download = null, error = shownError(e.error))
         is FlowEvent.DownloadProgressed -> s.copy(download = e.progress, percent = e.progress.percent)
+        FlowEvent.BootMenuOpened -> s.copy(screen = Screen.BOOT_MENU, bootMenu = null, installToRemove = null, error = null)
+        is FlowEvent.BootMenuLoaded -> s.copy(bootMenu = e.menu, error = null)
+        is FlowEvent.BootMenuFailed -> s.copy(error = e.error)
+        is FlowEvent.InstallRemoveAsked -> s.copy(installToRemove = e.entry.takeIf { it.isRemovable })
+        FlowEvent.InstallRemoveCancelled -> s.copy(installToRemove = null)
     }
 
     /** Cancelling is the person's choice, not an error to show. */

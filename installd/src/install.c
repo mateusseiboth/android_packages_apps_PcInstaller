@@ -418,7 +418,7 @@ static const char *step_boot(struct run *r)
 	static const char *(*const SETUPS[])(struct run *) = { setup_bios_boot, setup_efi_boot };
 	if (save_id_file(r))
 		return "io_error";
-	scan_machine(r->job->env, r->job->ops, r->job->parts, r->job->count, &r->scan);
+	scan_machine_with(r->job->env, r->job->ops, r->job->parts, r->job->count, r->job->running_part, &r->scan);
 	const char *error = SETUPS[r->job->is_uefi != 0](r);
 	if (error)
 		return error;
@@ -518,12 +518,13 @@ int run_install(const struct install_job *job, install_progress progress, void *
 
 /* ---- uninstall ------------------------------------------------------------------------ */
 
-/* What an install wrote into its folder; anything else there is the user's and stays. */
+/* What an install and its system wrote into its folder (pc-init adds metadata/ and addons/); anything else
+ * there is the user's and stays. */
 static const char *const INSTALL_FILES[] = {
 	"kernel",     "kernel.tmp",	"initrd.img",	  "initrd.img.tmp", "system.img", "system.img.tmp", "system",
 	"system.tmp", "system.old.img", "system.old",	  "data.img",	    "data.img.tmp", "userdata",
 	KERNEL_OLD,   INITRD_OLD,	SYSTEM_NEW_IMAGE, SYSTEM_NEW_IMAGE ".tmp", SYSTEM_NEW_DIR, SYSTEM_NEW_DIR ".tmp",
-	UPDATE_LOCALE, UPDATE_LOCALE ".tmp", PATCHES_DIR, UPDATE_KEY, UPDATE_KEY ".tmp",
+	UPDATE_LOCALE, UPDATE_LOCALE ".tmp", PATCHES_DIR, UPDATE_KEY, UPDATE_KEY ".tmp", "metadata", "addons",
 };
 
 static void read_install_id(struct run *r)
@@ -562,7 +563,7 @@ static const char *step_remove(struct run *r)
 /* With no ESP menu left, the UEFI boot entry would start nothing. */
 static const char *remove_efi_entry(struct run *r)
 {
-	scan_machine(r->job->env, r->job->ops, r->job->parts, r->job->count, &r->scan);
+	scan_machine_with(r->job->env, r->job->ops, r->job->parts, r->job->count, r->job->running_part, &r->scan);
 	if (!r->job->is_uefi || count_efi_menus(&r->scan))
 		return NULL;
 	int failed = r->job->ops->mount_efivars(r->job->env) ||
@@ -574,7 +575,7 @@ static const char *step_unregister(struct run *r)
 {
 	if (!*r->removed_id)
 		return NULL;
-	scan_machine(r->job->env, r->job->ops, r->job->parts, r->job->count, &r->scan);
+	scan_machine_with(r->job->env, r->job->ops, r->job->parts, r->job->count, r->job->running_part, &r->scan);
 	if (drop_menu_entry(r->job->env, r->job->ops, &r->scan, r->removed_id))
 		return "menu_failed";
 	return remove_efi_entry(r);
@@ -600,4 +601,25 @@ int run_uninstall(const struct install_job *job, install_progress progress, void
 	int failed = run_steps(r, UNINSTALL_STEPS, sizeof UNINSTALL_STEPS / sizeof *UNINSTALL_STEPS, error);
 	free(r);
 	return failed;
+}
+
+static void ignore_progress(void *ctx, const char *step, int percent)
+{
+	(void)ctx;
+	(void)step;
+	(void)percent;
+}
+
+int run_forget(const struct install_job *job, const char *id, const char **error)
+{
+	struct run *r = malloc(sizeof *r);
+	if (!r) {
+		*error = "io_error";
+		return -1;
+	}
+	init_run(r, job, ignore_progress, NULL);
+	snprintf(r->removed_id, sizeof r->removed_id, "%s", id);
+	*error = step_unregister(r);
+	free(r);
+	return *error ? -1 : 0;
 }

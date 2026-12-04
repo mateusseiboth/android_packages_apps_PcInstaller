@@ -14,6 +14,7 @@
 #include "efiboot.h"
 #include "install.h"
 #include "layout.h"
+#include "menuadmin.h"
 #include "mok.h"
 #include "package.h"
 #include "plan.h"
@@ -362,9 +363,11 @@ static struct install_job build_job(const struct request *q, const struct partit
 {
 	struct server *s = q->s;
 	int is_uefi = is_dir(s->env->efivars);
+	const struct partition *running = !ensure_running(s) ? find_partition(s->parts, s->count, s->running.part) : NULL;
 	return (struct install_job){ .env = s->env, .ops = s->ops, .src = &s->src, .target = target,
-				     .esp = is_uefi ? find_esp(s->parts, s->count, target) : NULL, .parts = s->parts,
-				     .count = s->count, .is_uefi = is_uefi, .req = *req };
+				     .esp = is_uefi && target ? find_esp(s->parts, s->count, target) : NULL,
+				     .parts = s->parts, .count = s->count, .running_part = running, .is_uefi = is_uefi,
+				     .req = *req };
 }
 
 static const char *handle_install(const struct request *q)
@@ -619,6 +622,166 @@ static const char *handle_remove_patch(const struct request *q)
 	return error;
 }
 
+/* ---- the boot menu screen (menuadmin.h) ----------------------------------------------- */
+
+static struct menu_admin build_admin(struct server *s)
+{
+	int installed = !ensure_running(s);
+	if (!s->count)
+		refresh_partitions(s);
+	return (struct menu_admin){ s->env, s->ops, s->parts, s->count, installed ? &s->running : NULL,
+				    installed ? find_partition(s->parts, s->count, s->running.part) : NULL };
+}
+
+/* NULL when it cannot be allocated; the caller frees it. */
+static struct boot_menu *read_request_menu(const struct request *q, int *has_menus)
+{
+	struct menu_admin a = build_admin(q->s);
+	struct boot_menu *m = malloc(sizeof *m);
+	if (m)
+		*has_menus = !read_boot_menu(&a, m);
+	return m;
+}
+
+static void send_boot_entry(const struct request *q, const struct boot_entry *e)
+{
+	static const char *const KINDS[] = { "other", "lineage" };
+	struct line l;
+	line_begin(&l, "ENTRY");
+	line_add(&l, "key", e->key);
+	line_add(&l, "kind", KINDS[e->is_install != 0]);
+	line_add(&l, "title", e->title);
+	line_add(&l, "id", e->id);
+	line_add(&l, "part", e->part);
+	line_add(&l, "folder", *e->part ? e->folder : "");
+	line_add_u64(&l, "found", *e->part != 0);
+	line_add_u64(&l, "running", (unsigned long long)e->is_running);
+	line_add_u64(&l, "hidden", (unsigned long long)e->is_hidden);
+	line_add_u64(&l, "default", (unsigned long long)e->is_default);
+	line_add_u64(&l, "in_menu", (unsigned long long)(e->is_in_menu || !e->is_install));
+	send_line(q, &l);
+}
+
+static const char *handle_boot_menu(const struct request *q)
+{
+	int has_menus = 0;
+	struct boot_menu *m = read_request_menu(q, &has_menus);
+	if (!m)
+		return "io_error";
+	struct line l;
+	line_begin(&l, "MENU");
+	line_add_u64(&l, "menus", (unsigned long long)m->scan.place_count);
+	line_add_u64(&l, "timeout", (unsigned long long)m->settings.timeout);
+	send_line(q, &l);
+	for (int i = 0; i < m->count; i++)
+		send_boot_entry(q, &m->entries[i]);
+	free(m);
+	return NULL;
+}
+
+typedef const char *(*menu_change)(const struct request *q, const struct boot_menu *m, struct menu_settings *s);
+
+/* Reads the menus, lets change edit their settings, then writes them into every menu and rebuilds each. */
+static const char *run_menu_change(const struct request *q, menu_change change)
+{
+	int has_menus = 0;
+	struct boot_menu *m = read_request_menu(q, &has_menus);
+	struct menu_settings settings;
+	const char *error = !m ? "io_error" : !has_menus ? "no_menu" : NULL;
+	if (!error) {
+		settings = m->settings;
+		error = change(q, m, &settings);
+	}
+	if (!error && apply_menu_settings(q->s->env, q->s->ops, &m->scan, &settings))
+		error = "menu_failed";
+	free(m);
+	return error;
+}
+
+/* Only what the menu lists can start by default: an install that lost its entry is not there. */
+static int is_choosable(const struct boot_entry *e) { return e && (!e->is_install || e->is_in_menu); }
+
+static const char *change_choice(const struct request *q, const struct boot_menu *m, struct menu_settings *s)
+{
+	const char *key = find_field(q->m, "default");
+	unsigned long long timeout = 0;
+	int has_timeout = !find_u64(q->m, "timeout", &timeout);
+	if (!key && !has_timeout)
+		return "bad_request";
+	if ((key && !is_choosable(find_boot_entry(m, key))) || (has_timeout && (!timeout || timeout > MAX_TIMEOUT)))
+		return "bad_request";
+	if (key)
+		apply_default_entry(s, key);
+	s->timeout = has_timeout ? (int)timeout : s->timeout;
+	return NULL;
+}
+
+static const char *handle_set_boot_menu(const struct request *q) { return run_menu_change(q, change_choice); }
+
+/* The running install stays visible: it is the way back to this screen. */
+static const char *change_hidden(const struct request *q, const struct boot_menu *m, struct menu_settings *s)
+{
+	const char *key = find_field(q->m, "key"), *hidden = find_field(q->m, "hidden");
+	const struct boot_entry *e = key ? find_boot_entry(m, key) : NULL;
+	if (!e || !hidden || strspn(hidden, "01") != 1 || hidden[1])
+		return "bad_request";
+	if (e->is_running && *hidden == '1')
+		return "running_system";
+	apply_hidden_entry(s, key, *hidden == '1');
+	return NULL;
+}
+
+static const char *handle_hide_boot_entry(const struct request *q) { return run_menu_change(q, change_hidden); }
+
+/* Its folder is gone (or on a disk that cannot be read now): only the menu entry goes. */
+static const char *forget_install(const struct request *q, const struct boot_entry *e)
+{
+	const char *error = NULL;
+	struct plan_request req = { .data_form = "keep", .system_form = "image" };
+	struct install_job job = build_job(q, NULL, &req);
+	run_forget(&job, e->id, &error);
+	return error;
+}
+
+/* The folder holds this install-<id>.id (read_boot_menu found it there), so it is an install, never the user's. */
+static const char *remove_found_install(const struct request *q, const struct boot_entry *e)
+{
+	const char *error = NULL;
+	const struct partition *p = find_partition(q->s->parts, q->s->count, e->part);
+	if (!p)
+		return "unknown_partition";
+	if (!is_valid_folder(e->folder))
+		return "bad_folder";
+	if (is_running_install(q->s, p->name, e->folder))
+		return "running_system";
+	struct plan_request req = { .data_form = "keep", .system_form = "image" };
+	snprintf(req.folder, sizeof req.folder, "%s", e->folder);
+	snprintf(req.part, sizeof req.part, "%s", p->name);
+	struct install_job job = build_job(q, p, &req);
+	run_uninstall(&job, on_progress, (void *)q, &error);
+	return error;
+}
+
+static const char *handle_remove_install(const struct request *q)
+{
+	static const char *(*const REMOVERS[])(const struct request *, const struct boot_entry *) = {
+		forget_install, remove_found_install
+	};
+	const char *id = find_field(q->m, "id");
+	char key[MENU_KEY_MAX + 64];
+	int has_menus = 0;
+	build_install_key(key, sizeof key, id ? id : "");
+	if (!id || !*id || !is_valid_menu_key(key))
+		return "bad_request";
+	struct boot_menu *m = read_request_menu(q, &has_menus);
+	const struct boot_entry *e = m ? find_boot_entry(m, key) : NULL;
+	const char *error = !m ? "io_error" : !e ? "not_installed" : e->is_running ? "running_system" : NULL;
+	error = error ? error : REMOVERS[*e->part != 0](q, e);
+	free(m);
+	q->s->count = 0; /* free space changed */
+	return error;
+}
+
 /* ---- dispatch ------------------------------------------------------------------------- */
 
 static const struct {
@@ -630,6 +793,8 @@ static const struct {
 	{ "FIND_UPDATE", handle_find_update }, { "ENROLL_KEY", handle_enroll_key },
 	{ "PACKAGE_INFO", handle_package_info }, { "APPLY_PACKAGE", handle_apply_package },
 	{ "PATCHES", handle_patches },	 { "REMOVE_PATCH", handle_remove_patch },
+	{ "BOOT_MENU", handle_boot_menu }, { "SET_BOOT_MENU", handle_set_boot_menu },
+	{ "HIDE_BOOT_ENTRY", handle_hide_boot_entry }, { "REMOVE_INSTALL", handle_remove_install },
 };
 
 static const char *dispatch(const struct request *q)

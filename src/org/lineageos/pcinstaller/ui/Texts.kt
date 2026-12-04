@@ -41,6 +41,7 @@ object Texts {
         InstallError.NOT_INSTALLED to R.string.error_not_installed,
         InstallError.RUNNING_SYSTEM to R.string.error_running_system,
         InstallError.NO_UPDATE_SOURCE to R.string.error_no_update_source,
+        InstallError.NO_MENU to R.string.error_no_menu,
         InstallError.DAEMON_UNREACHABLE to R.string.error_daemon_unreachable,
         InstallError.BAD_PACKAGE to R.string.error_bad_package,
         InstallError.BAD_SIGNATURE to R.string.error_bad_signature,

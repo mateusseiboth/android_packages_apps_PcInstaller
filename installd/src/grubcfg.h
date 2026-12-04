@@ -39,9 +39,26 @@ struct menu_params {
 	int is_efi;
 };
 
+/* Every entry the boot menu screen can choose or hide has a GRUB id: lineage-<install id>, or other-<16 hex>
+ * for another system (from its file system and loader, so it stays the same across rebuilds). */
+#define MENU_KEY_MAX 32
+#define DEFAULT_TIMEOUT 5
+
+/* What the person chose for the menu (boot-menu.conf, menus.h). */
+struct menu_choice {
+	const char *default_key; /* a whole menu id; it wins over menu_params.default_id */
+	int timeout;             /* seconds */
+};
+
+void build_install_key(char *out, size_t cap, const char *id);
+void build_other_key(char *out, size_t cap, const struct other_system *o);
 void build_kernel_cmdline(char *out, size_t cap, const char *folder, const char *extra);
 void build_id_file(char *out, size_t cap, const char *folder, const char *id);
 /* Each returns 0, or -1 when cap is too small. */
 int build_install_entry(char *out, size_t cap, const struct entry_params *p);
 int build_other_entry(char *out, size_t cap, const struct other_system *o);
+/* The same entry with --id <key>, so the menu can start it by default. */
+int build_keyed_other_entry(char *out, size_t cap, const struct other_system *o, const char *key);
+/* default lineage-<default_id>, timeout DEFAULT_TIMEOUT */
 int build_menu(char *out, size_t cap, const struct menu_params *m);
+int build_chosen_menu(char *out, size_t cap, const struct menu_params *m, const struct menu_choice *c);

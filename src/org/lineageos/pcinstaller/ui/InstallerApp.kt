@@ -23,7 +23,7 @@ import org.lineageos.pcinstaller.core.FlowState
 import org.lineageos.pcinstaller.core.Screen
 
 private val BACKABLE = setOf(
-    Screen.PARTITIONS, Screen.FORMS, Screen.SUMMARY, Screen.FAILED, Screen.UPDATE_FOUND, Screen.PACKAGE,
+    Screen.PARTITIONS, Screen.FORMS, Screen.SUMMARY, Screen.FAILED, Screen.UPDATE_FOUND, Screen.PACKAGE, Screen.BOOT_MENU,
 )
 
 /** Update and patch files are .tar files that document providers may report under any type. */
@@ -43,6 +43,7 @@ private fun ScreenContent(screen: Screen, state: FlowState, busy: Boolean, isLiv
         Screen.UPDATE_HOME -> UpdateHomeScreen(state, busy, actions)
         Screen.UPDATE_FOUND -> UpdateFoundScreen(state, busy, actions)
         Screen.PACKAGE -> PackageScreen(state, busy, actions)
+        Screen.BOOT_MENU -> BootMenuScreen(state, busy, actions)
     }
 
 /** Each command reopens the file, so every descriptor pc-installd gets starts at the beginning. */
@@ -82,6 +83,13 @@ fun InstallerApp(viewModel: InstallerViewModel, isLive: Boolean, onReboot: () ->
         checkForUpdates = viewModel::checkForUpdates,
         download = viewModel::download,
         cancelDownload = viewModel::cancelDownload,
+        openBootMenu = viewModel::openBootMenu,
+        chooseBootDefault = viewModel::chooseBootDefault,
+        chooseBootTimeout = viewModel::chooseBootTimeout,
+        hideBootEntry = viewModel::hideBootEntry,
+        askRemoveInstall = viewModel::askRemoveInstall,
+        cancelRemoveInstall = viewModel::cancelRemoveInstall,
+        removeInstall = viewModel::removeInstall,
     )
     BackHandler(enabled = state.screen in BACKABLE) { viewModel.back() }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {

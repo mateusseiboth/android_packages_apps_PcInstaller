@@ -47,6 +47,14 @@ the device tree only adds both to `PRODUCT_PACKAGES`.
     another build is refused with "This patch is for another version of the system."
   - **Update from a USB drive:** plug in a newer live USB drive, the app finds it, shows the installed and the
     new version, and updates the running install in place (data kept).
+  - **Startup menu:** "Manage the startup menu" opens a page with every entry of the GRUB menu: each LineageOS
+    install found (by its `install-<id>.id`, in the folder its menu entry names or one folder down on any
+    partition), marking the one in use, and the other systems (Windows, other Linux). For each entry:
+    "Start by default", "Hide" / "Show", and for an install other than the running one "Remove" after a
+    confirmation that it cannot be undone: the install's files and folder go (`UNINSTALL`'s rules: files the
+    user put there stay), or only its menu entry when its folder was not found. The time the menu waits is
+    3, 5, 10 or 30 seconds. pc-installd keeps these choices in every menu directory (`boot-menu.conf`) and
+    applies them each time it rebuilds a `grub.cfg`, so installs, updates, patches and removals keep them.
 
   Each package command reopens the file and sends its descriptor with the command line
   (`LocalSocket.setFileDescriptorsForSend`, cleared right after the write); `APPLY_PACKAGE` carries the app's
@@ -97,7 +105,15 @@ Every menu directory (EFI/LineageOS, pc-grub)
                                  and adb over the network (androidboot.pc.adb=1: a root shell from the PC itself
                                  through adb connect 127.0.0.1:5555)
     grub.cfg                     rebuilt from all entries + the other systems found + (UEFI) firmware settings
+    boot-menu.conf               the startup menu page's choices (timeout=, default=<id>, hidden=<id> lines),
+                                 written into every menu directory; a new menu directory gets a copy
 ```
+
+**Menu ids.** Each install's entry is `--id lineage-<id>`, each other system's `--id other-<16 hex>` (FNV-1a of
+its file system UUID and loader path, so it stays the same across scans). `set default=` names one of them: the
+default chosen on the startup menu page when that entry is in this menu and not hidden, else the install just
+written, else the menu's current default, else the first install. Hidden entries keep their `entries/<id>.cfg`
+(they still count as installs) but are left out of `grub.cfg`; the running install cannot be hidden.
 
 **The fallback path is ours** when EFI/BOOT holds our GRUB: `EFI/BOOT/grubx64.efi`, or (installs from before
 shim) `BOOTX64.EFI` itself, identical to `EFI/LineageOS/grubx64.efi`. Never by shim alone: other systems put the
@@ -126,7 +142,7 @@ cannot boot from) is refused (`no_boot_room`).
 An update removes `system.old*`, renames the system to `system.old*`, writes the new one and puts the old one
 back if that fails. It keeps the kernel and initrd it replaces as `kernel.old`/`initrd.old.img` (a new install
 drops stale ones), and both drop the patches and any staged update. A removal deletes only the files an install
-writes; other files in the folder stay.
+and its system write (including pc-init's `metadata/` and `addons/`); other files in the folder stay.
 
 **Update and patch packages** (format: `device/pc/pc_x86_64/docs/UPDATES.md`). pc-installd reads the package
 strictly front to back from the descriptor the app passes (a pipe works): `manifest.json`, `manifest.sig`
@@ -185,7 +201,7 @@ live source and compares that file with what shim trusts.
 
 With Secure Boot off, shim starts GRUB without checking, so the same files work either way.
 
-## Protocol (version 3)
+## Protocol (version 4)
 
 Unix stream socket `/dev/socket/pc_installd` (0660 root:system); only uid 0 and 1000 are served, one client at
 a time. The app starts the service with `ctl.start pc_installd`.
@@ -196,7 +212,7 @@ data lines, then `OK` or `ERR code=<error>`.
 
 | Request | Data lines | Meaning |
 |---|---|---|
-| `INFO` | `INFO version=3 uefi= secure_boot= mok_enrolled= mok_queued= live= source= folder= kernel= initrd= system= installed= install_part= install_folder= install_system=image/folder install_version= install_build_utc=` | the live source (sizes in bytes) or the running install; `mok_enrolled`: shim trusts the source's key, `mok_queued`: MokManager will ask for it (both 0 without a source or UEFI) |
+| `INFO` | `INFO version=4 uefi= secure_boot= mok_enrolled= mok_queued= live= source= folder= kernel= initrd= system= installed= install_part= install_folder= install_system=image/folder install_version= install_build_utc=` | the live source (sizes in bytes) or the running install; `mok_enrolled`: shim trusts the source's key, `mok_queued`: MokManager will ask for it (both 0 without a source or UEFI) |
 | `LIST` | `PART name= disk= fs= label= size= free= esp= source= usable= reason= folders= max_file=` | one per partition or whole-disk file system; `reason` is an error code when `usable=0` |
 | `INSPECT part= folder=` | `STATE system= data= old=<bytes>` | what the folder already holds |
 | `CHECK part= folder= system=image/folder data=image/folder/keep data_size=` | `PLAN mode=install/update need= free= boot=uefi/bios esp=` | validates without writing |
@@ -208,6 +224,10 @@ data lines, then `OK` or `ERR code=<error>`.
 | `APPLY_PACKAGE locale=` (+fd) | `PROGRESS step= percent=`, then `OK reboot=1` | stages the update (next boot) or applies the patch |
 | `PATCHES` | `PATCH name= version= description= kernel= initrd=` | the applied patches, in name order |
 | `REMOVE_PATCH name=` | none: `OK reboot=1` | deletes the patch (it stops at the next boot) and puts back `kernel.old`/`initrd.old.img` when it replaced them and no other patch did; `bad_request` for an unknown name |
+| `BOOT_MENU` | `MENU menus= timeout=`, then `ENTRY key= kind=lineage/other title= id= part= folder= found= running= hidden= default= in_menu=` | the startup menu: `menus` counts the menu directories (0: no menu of ours), each install of the menus and each one found on a disk (`found=0`: its folder is gone, `in_menu=0`: it has no entry), then the other systems; `default=1` on what `grub.cfg` starts |
+| `SET_BOOT_MENU default= timeout=` | none | either field or both: the entry started by default (one with `in_menu=1`; it is shown again if hidden) and the seconds the menu waits (1 to 300); `bad_request` otherwise, `no_menu` without a menu |
+| `HIDE_BOOT_ENTRY key= hidden=0/1` | none | hides an entry from every menu or shows it again; hiding the default entry drops that choice; `running_system` for the running install |
+| `REMOVE_INSTALL id=` | `PROGRESS step=prepare/remove/boot/finish percent=` | removes the install with that id like `UNINSTALL`, found by its `install-<id>.id`; when its folder was not found, only its entries leave the menus. `running_system` for the running install, `not_installed` for an unknown id |
 
 `(+fd)`: the package's file descriptor travels with the line (`SCM_RIGHTS`); pc-installd closes it after the
 command. The four package commands are specified in `device/pc/pc_x86_64/docs/UPDATES.md`; pc-installd answers
@@ -222,7 +242,7 @@ decompressed, kernel, initrd). `APPLY_PACKAGE` checks the room first (`no_room`)
 `no_boot_room`, `fs_unsupported`, `bitlocker`, `encrypted`, `lvm`, `raid`, `fs_images_only`, `file_too_large`,
 `no_space`, `data_too_small`, `data_exists`, `no_data_to_keep`, `mount_failed`, `copy_failed`, `data_failed`,
 `esp_failed`, `efi_failed`, `boot_failed`, `menu_failed`, `io_error`, `not_installed`, `running_system`,
-`no_update_source`, and for the package commands `bad_package`, `bad_signature`, `no_certificate`,
+`no_update_source`, `no_menu`, and for the package commands `bad_package`, `bad_signature`, `no_certificate`,
 `wrong_flavor`, `wrong_base`, `no_room`, `io`. The app adds `daemon_unreachable`, `file_unreadable` (the
 picked file cannot be opened), `network` and `catalog_unreadable` (the online list), `download_failed` and
 `download_damaged` (size or sha256 not the list's). Each has a one or two sentence text in

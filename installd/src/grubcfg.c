@@ -17,6 +17,19 @@ void build_kernel_cmdline(char *out, size_t cap, const char *folder, const char 
 	snprintf(out, cap, "%s pc.src=%s%s%s", BASE_CMDLINE, folder, *extra ? " " : "", extra);
 }
 
+void build_install_key(char *out, size_t cap, const char *id) { snprintf(out, cap, "lineage-%s", id); }
+
+/* FNV-1a over the file system and the loader: the same system gets the same key on every scan. */
+void build_other_key(char *out, size_t cap, const struct other_system *o)
+{
+	unsigned long long hash = 0xcbf29ce484222325ULL;
+	const char *parts[] = { o->uuid, ":", o->loader };
+	for (size_t i = 0; i < sizeof parts / sizeof *parts; i++)
+		for (const char *c = parts[i]; *c; c++)
+			hash = (hash ^ (unsigned char)*c) * 0x100000001b3ULL;
+	snprintf(out, cap, "other-%016llx", hash);
+}
+
 void build_id_file(char *out, size_t cap, const char *folder, const char *id)
 {
 	snprintf(out, cap, "%s/install-%s.id", folder, id);
@@ -128,27 +141,42 @@ static const char *const OTHER_COMMANDS[] = {
 	[OTHER_CONFIGFILE] = "configfile %s",
 };
 
-int build_other_entry(char *out, size_t cap, const struct other_system *o)
+int build_keyed_other_entry(char *out, size_t cap, const struct other_system *o, const char *key)
 {
 	struct writer w = { out, cap, 0, 0 };
-	char title[160], command[256], text[640];
+	char title[160], command[256], id[MENU_KEY_MAX + 8], text[704];
 	build_title(title, sizeof title, "%s", o->title);
 	snprintf(command, sizeof command, OTHER_COMMANDS[o->kind], o->loader);
-	snprintf(text, sizeof text, "menuentry \"%s\" {\n    search --no-floppy --set=root --fs-uuid %s\n    %s\n}\n\n",
-		 title, o->uuid, command);
+	snprintf(id, sizeof id, "%s%s", key ? " --id " : "", key ? key : "");
+	snprintf(text, sizeof text,
+		 "menuentry \"%s\"%s {\n    search --no-floppy --set=root --fs-uuid %s\n    %s\n}\n\n", title, id,
+		 o->uuid, command);
 	put(&w, text);
 	return finish(&w);
+}
+
+int build_other_entry(char *out, size_t cap, const struct other_system *o)
+{
+	return build_keyed_other_entry(out, cap, o, NULL);
 }
 
 /* ---- the menu ------------------------------------------------------------------------- */
 
 int build_menu(char *out, size_t cap, const struct menu_params *m)
 {
+	char key[MENU_KEY_MAX + 64];
+	build_install_key(key, sizeof key, m->default_id);
+	struct menu_choice c = { key, DEFAULT_TIMEOUT };
+	return build_chosen_menu(out, cap, m, &c);
+}
+
+int build_chosen_menu(char *out, size_t cap, const struct menu_params *m, const struct menu_choice *c)
+{
 	struct writer w = { out, cap, 0, 0 };
 	char header[256];
 	snprintf(header, sizeof header,
 		 "# Written by pc-installd; rebuilt on every install, update or removal.\n"
-		 "set timeout=5\nset default=lineage-%s\n\n", m->default_id);
+		 "set timeout=%d\nset default=%s\n\n", c->timeout, c->default_key);
 	put(&w, header);
 	for (int i = 0; i < m->count; i++) {
 		put(&w, m->entries[i]);

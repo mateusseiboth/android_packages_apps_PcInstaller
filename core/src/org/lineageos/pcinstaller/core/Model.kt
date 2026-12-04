@@ -132,6 +132,33 @@ data class Patch(
     val replacesInitrd: Boolean,
 )
 
+/** One entry of the startup menu (BOOT_MENU): a LineageOS install, or another system the menu starts. */
+data class BootEntry(
+    /** The entry's GRUB id: lineage-<install id> or other-<hash>. */
+    val key: String,
+    val isInstall: Boolean,
+    val title: String,
+    /** Installs only: the id, and where its folder was found (empty when it was not). */
+    val id: String = "",
+    val partition: String = "",
+    val folder: String = "",
+    val isFound: Boolean = false,
+    val isRunning: Boolean = false,
+    val isHidden: Boolean = false,
+    val isDefault: Boolean = false,
+    /** An install found on a disk can be missing from the menu (an install that stopped half-way). */
+    val isInMenu: Boolean = true,
+) {
+    /** pc-installd refuses the running install; removing one whose folder is gone only drops its entry. */
+    val isRemovable: Boolean get() = isInstall && !isRunning
+    val canBeDefault: Boolean get() = isInMenu && !isDefault && !isHidden
+    /** The running install stays in the menu: it is the way back here. */
+    val canBeHidden: Boolean get() = isInMenu && !isRunning
+}
+
+/** menus: how many menu directories pc-installd found (0: no LineageOS menu on this computer). */
+data class BootMenu(val menus: Int, val timeout: Int, val entries: List<BootEntry>)
+
 /** The daemon's error codes (README, "Errors"), plus the client's own. */
 enum class InstallError(val code: String) {
     BAD_REQUEST("bad_request"),
@@ -162,6 +189,7 @@ enum class InstallError(val code: String) {
     NOT_INSTALLED("not_installed"),
     RUNNING_SYSTEM("running_system"),
     NO_UPDATE_SOURCE("no_update_source"),
+    NO_MENU("no_menu"),
     IO_ERROR("io_error"),
     BAD_PACKAGE("bad_package"),
     BAD_SIGNATURE("bad_signature"),

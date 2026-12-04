@@ -52,6 +52,20 @@ class InstallerClient(private val transport: Transport) {
     /** Takes effect on the next start. */
     fun removePatch(name: String): DaemonResult<Unit> = request("REMOVE_PATCH", "name" to name) { }
 
+    /** The startup menu's entries: every LineageOS install found and the other systems. */
+    fun bootMenu(): DaemonResult<BootMenu> = request("BOOT_MENU") { lines -> lines.toBootMenu() }
+
+    fun setBootDefault(key: String): DaemonResult<Unit> = request("SET_BOOT_MENU", "default" to key) { }
+
+    fun setBootTimeout(seconds: Int): DaemonResult<Unit> = request("SET_BOOT_MENU", "timeout" to seconds) { }
+
+    fun hideBootEntry(key: String, hidden: Boolean): DaemonResult<Unit> =
+        request("HIDE_BOOT_ENTRY", "key" to key, "hidden" to FLAGS.getValue(hidden)) { }
+
+    /** Deletes the install's folder, or only its menu entry when the folder is gone. */
+    fun removeInstall(id: String, onProgress: (InstallStep, Int) -> Unit): DaemonResult<Unit> =
+        request("REMOVE_INSTALL", "id" to id, onLine = { m -> m.reportProgress(onProgress) }) { }
+
     private fun <T> request(
         word: String,
         vararg fields: Pair<String, Any>,
@@ -87,6 +101,8 @@ class InstallerClient(private val transport: Transport) {
 }
 
 private fun List<Message>.single(word: String): Message = first { it.word == word }
+
+private val FLAGS = mapOf(true to "1", false to "0")
 
 private fun InstallPlan.fields(): Array<Pair<String, Any>> = arrayOf(
     "part" to partition, "folder" to folder, "system" to system.wire, "data" to data.wire, "data_size" to dataSize,
@@ -136,4 +152,16 @@ private fun Message.toPackageInfo() = PackageInfo(
 private fun Message.toPatch() = Patch(
     this["name"].orEmpty(), this["version"].orEmpty(), this["description"].orEmpty(),
     replacesKernel = flag("kernel"), replacesInitrd = flag("initrd"),
+)
+
+private fun List<Message>.toBootMenu(): BootMenu {
+    val menu = single("MENU")
+    return BootMenu(menu.long("menus").toInt(), menu.long("timeout").toInt(), filter { it.word == "ENTRY" }.map { it.toBootEntry() })
+}
+
+private fun Message.toBootEntry() = BootEntry(
+    key = this["key"].orEmpty(), isInstall = this["kind"] == "lineage", title = this["title"].orEmpty(),
+    id = this["id"].orEmpty(), partition = this["part"].orEmpty(), folder = this["folder"].orEmpty(),
+    isFound = flag("found"), isRunning = flag("running"), isHidden = flag("hidden"), isDefault = flag("default"),
+    isInMenu = flag("in_menu"),
 )

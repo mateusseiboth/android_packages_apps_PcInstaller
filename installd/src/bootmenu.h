@@ -4,6 +4,7 @@
  * to all of them, a removal takes it out and deletes a menu left without installs.
  */
 #pragma once
+#include "menus.h"
 #include "model.h"
 #include "others.h"
 #include "sysops.h"
@@ -22,12 +23,29 @@ struct machine_scan {
 	int efi_count;
 	struct other_system bios[MAX_OTHERS];
 	int bios_count;
+	/* The first boot-menu.conf found: a menu directory without one (a new ESP) gets it when written. */
+	struct menu_settings settings;
+	int has_settings;
+};
+
+#define MAX_MENU_INSTALLS 64
+
+/* What the menus hold, for the boot menu screen. */
+struct menu_reading {
+	struct menu_install installs[MAX_MENU_INSTALLS]; /* every entry of every menu, once */
+	int install_count;
+	char default_key[MENU_KEY_MAX]; /* what the first menu starts by default */
+	struct menu_settings settings;  /* the scan's, or the defaults */
 };
 
 /* The menu directory inside a partition: EFI/LineageOS or pc-grub. */
 const char *find_menu_dir(int is_efi);
 void scan_machine(const struct sys_env *env, const struct sys_ops *ops, const struct partition *parts, int count,
 		  struct machine_scan *out);
+/* The same, plus the BIOS menu on writable: the running install's partition, which the kernel will not mount
+ * read-only a second time (NULL in the live session). */
+void scan_machine_with(const struct sys_env *env, const struct sys_ops *ops, const struct partition *parts, int count,
+		       const struct partition *writable, struct machine_scan *out);
 void add_menu_place(struct machine_scan *s, const struct partition *part, int is_efi);
 /* The entry of the install whose folder (named folder on place, mounted at dir) holds install-<id>.id,
  * built from what that folder holds, in every menu of the scan. */
@@ -39,3 +57,8 @@ int apply_menu_entry(const struct sys_env *env, const struct sys_ops *ops, const
 int drop_menu_entry(const struct sys_env *env, const struct sys_ops *ops, const struct machine_scan *s,
 		    const char *id);
 int count_efi_menus(const struct machine_scan *s);
+/* Saves settings in every menu of the scan and rebuilds each grub.cfg with them. */
+int apply_menu_settings(const struct sys_env *env, const struct sys_ops *ops, const struct machine_scan *s,
+			const struct menu_settings *settings);
+int read_menu_places(const struct sys_env *env, const struct sys_ops *ops, const struct machine_scan *s,
+		     struct menu_reading *out);

@@ -10,9 +10,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Android
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CloudDownload
+import androidx.compose.material.icons.rounded.Computer
 import androidx.compose.material.icons.rounded.Downloading
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.FileOpen
@@ -20,6 +22,7 @@ import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.automirrored.rounded.InsertDriveFile
 import androidx.compose.material.icons.rounded.InstallDesktop
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Storage
@@ -32,6 +35,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -50,6 +54,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import org.lineageos.pcinstaller.R
+import org.lineageos.pcinstaller.core.BootEntry
+import org.lineageos.pcinstaller.core.BootMenu
 import org.lineageos.pcinstaller.core.CatalogEntry
 import org.lineageos.pcinstaller.core.DataForm
 import org.lineageos.pcinstaller.core.DownloadPhase
@@ -90,6 +96,13 @@ class Actions(
     val checkForUpdates: () -> Unit,
     val download: (CatalogEntry) -> Unit,
     val cancelDownload: () -> Unit,
+    val openBootMenu: () -> Unit,
+    val chooseBootDefault: (BootEntry) -> Unit,
+    val chooseBootTimeout: (Int) -> Unit,
+    val hideBootEntry: (BootEntry, Boolean) -> Unit,
+    val askRemoveInstall: (BootEntry) -> Unit,
+    val cancelRemoveInstall: () -> Unit,
+    val removeInstall: () -> Unit,
 )
 
 @Composable
@@ -505,6 +518,13 @@ fun UpdateHomeScreen(state: FlowState, busy: Boolean, actions: Actions) {
             Icon(Icons.Rounded.Usb, null)
             Text(stringResource(R.string.update_search), Modifier.padding(start = 8.dp))
         }
+
+        SectionTitle(stringResource(R.string.boot_menu_title))
+        Hint(stringResource(R.string.boot_menu_hint))
+        OutlinedButton(onClick = actions.openBootMenu, enabled = !busy) {
+            Icon(Icons.Rounded.PowerSettingsNew, null)
+            Text(stringResource(R.string.boot_menu_open), Modifier.padding(start = 8.dp))
+        }
         state.patchToRemove?.let { RemovePatchDialog(it, actions) }
         Gap()
     }
@@ -677,6 +697,134 @@ fun UpdateFoundScreen(state: FlowState, busy: Boolean, actions: Actions) {
         Note(stringResource(R.string.update_keeps_data).takeIf { update.isNewer } ?: stringResource(R.string.update_not_newer),
             isError = !update.isNewer)
     }
+}
+
+// ---- the startup menu: its entries, the default one, the time to choose, old installs --------
+
+/** The choices offered for the time the menu waits, in seconds. */
+private val BOOT_TIMEOUTS = listOf(3, 5, 10, 30)
+
+private val ENTRY_ICONS = mapOf(true to Icons.Rounded.Android, false to Icons.Rounded.Computer)
+
+/** The lines under an entry's title, each shown when its test holds. */
+private val ENTRY_STATES: List<Pair<(BootEntry) -> Boolean, Int>> = listOf(
+    BootEntry::isRunning to R.string.boot_entry_running,
+    BootEntry::isDefault to R.string.boot_entry_default,
+    BootEntry::isHidden to R.string.boot_entry_hidden,
+    { e: BootEntry -> e.isInstall && !e.isFound } to R.string.boot_entry_missing,
+    { e: BootEntry -> !e.isInMenu } to R.string.boot_entry_not_in_menu,
+)
+
+private val HIDE_BUTTONS = mapOf(true to R.string.boot_show, false to R.string.boot_hide)
+
+/** A folder found on a disk is deleted; an entry whose folder is gone only leaves the menu. */
+private val REMOVE_TEXTS = mapOf(
+    true to (R.string.boot_remove_title to R.string.boot_remove_body),
+    false to (R.string.boot_forget_title to R.string.boot_forget_body),
+)
+
+@Composable
+fun BootMenuScreen(state: FlowState, busy: Boolean, actions: Actions) {
+    Page(
+        icon = Icons.Rounded.PowerSettingsNew,
+        title = stringResource(R.string.boot_menu_title),
+        body = stringResource(R.string.boot_menu_body),
+        actions = {
+            BackButton(actions, busy)
+            if (busy) BusyIndicator()
+        },
+    ) {
+        ErrorNote(state.error)
+        state.bootMenu?.let { BootMenuContent(it, busy, actions) }
+        state.installToRemove?.let { RemoveInstallDialog(it, actions) }
+        Gap()
+    }
+}
+
+@Composable
+private fun BootMenuContent(menu: BootMenu, busy: Boolean, actions: Actions) {
+    if (menu.menus == 0) Note(stringResource(R.string.error_no_menu))
+    if (menu.menus > 0) BootTimeoutChoices(menu.timeout, busy, actions)
+    SectionTitle(stringResource(R.string.boot_entries_section))
+    menu.entries.forEach { BootEntryCard(it, busy, actions) }
+}
+
+@Composable
+private fun BootTimeoutChoices(current: Int, busy: Boolean, actions: Actions) {
+    SectionTitle(stringResource(R.string.boot_timeout_section))
+    Hint(stringResource(R.string.boot_timeout_body))
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        BOOT_TIMEOUTS.forEach { seconds ->
+            FilterChip(
+                selected = current == seconds,
+                onClick = { actions.chooseBootTimeout(seconds) },
+                enabled = !busy,
+                label = { Text(stringResource(R.string.boot_timeout_seconds, seconds)) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun BootEntryCard(entry: BootEntry, busy: Boolean, actions: Actions) {
+    Card(
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(ENTRY_ICONS.getValue(entry.isInstall), null, Modifier.size(28.dp), tint = MaterialTheme.colorScheme.primary)
+                Column(Modifier.weight(1f).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(entry.title, style = MaterialTheme.typography.titleMedium)
+                    if (entry.isFound) Hint(stringResource(R.string.boot_entry_place, entry.folder, entry.partition))
+                    ENTRY_STATES.filter { it.first(entry) }.forEach { Hint(stringResource(it.second)) }
+                }
+            }
+            BootEntryButtons(entry, busy, actions)
+        }
+    }
+}
+
+@Composable
+private fun BootEntryButtons(entry: BootEntry, busy: Boolean, actions: Actions) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+        if (entry.canBeDefault) {
+            TextButton(onClick = { actions.chooseBootDefault(entry) }, enabled = !busy) {
+                Text(stringResource(R.string.boot_make_default))
+            }
+        }
+        if (entry.canBeHidden) {
+            TextButton(onClick = { actions.hideBootEntry(entry, !entry.isHidden) }, enabled = !busy) {
+                Text(stringResource(HIDE_BUTTONS.getValue(entry.isHidden)))
+            }
+        }
+        if (entry.isRemovable) {
+            TextButton(
+                onClick = { actions.askRemoveInstall(entry) },
+                enabled = !busy,
+                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+            ) { Text(stringResource(R.string.uninstall_confirm)) }
+        }
+    }
+}
+
+@Composable
+private fun RemoveInstallDialog(entry: BootEntry, actions: Actions) {
+    val (title, body) = REMOVE_TEXTS.getValue(entry.isFound)
+    AlertDialog(
+        onDismissRequest = actions.cancelRemoveInstall,
+        icon = { Icon(Icons.Rounded.DeleteOutline, null) },
+        title = { Text(stringResource(title)) },
+        text = { Text(stringResource(body, entry.folder, entry.partition)) },
+        confirmButton = {
+            TextButton(
+                onClick = actions.removeInstall,
+                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+            ) { Text(stringResource(R.string.uninstall_confirm)) }
+        },
+        dismissButton = { TextButton(onClick = actions.cancelRemoveInstall) { Text(stringResource(R.string.cancel)) } },
+    )
 }
 
 @Composable

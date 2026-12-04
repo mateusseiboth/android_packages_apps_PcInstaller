@@ -184,4 +184,26 @@
     <string name="time_left_hours">%1$d h %2$d min left</string>
     <string name="download_connecting">Connecting…</string>
     <string name="download_checking">Checking the downloaded file</string>
+    <string name="error_no_menu">This computer has no LineageOS startup menu.</string>
+    <string name="boot_menu_title">Startup menu</string>
+    <string name="boot_menu_hint">Choose which system starts first and remove old installs from the menu.</string>
+    <string name="boot_menu_open">Manage the startup menu</string>
+    <string name="boot_menu_body">Choose what the menu shows when the computer turns on and which system starts on its own.</string>
+    <string name="boot_timeout_section">Time to choose</string>
+    <string name="boot_timeout_body">How long the menu waits before it starts the default system.</string>
+    <string name="boot_timeout_seconds">%1$d s</string>
+    <string name="boot_entries_section">Systems</string>
+    <string name="boot_entry_place">Folder %1$s on %2$s</string>
+    <string name="boot_entry_running">This is the system in use.</string>
+    <string name="boot_entry_default">Starts by default.</string>
+    <string name="boot_entry_hidden">Hidden from the menu.</string>
+    <string name="boot_entry_missing">Its folder was not found.</string>
+    <string name="boot_entry_not_in_menu">Not in the menu.</string>
+    <string name="boot_make_default">Start by default</string>
+    <string name="boot_hide">Hide</string>
+    <string name="boot_show">Show</string>
+    <string name="boot_remove_title">Remove this LineageOS?</string>
+    <string name="boot_remove_body">The folder %1$s on %2$s will be deleted, with the apps and files of this system. This can\'t be undone.</string>
+    <string name="boot_forget_title">Remove from the menu?</string>
+    <string name="boot_forget_body">The folder of this system was not found, so only its entry leaves the menu. This can\'t be undone.</string>
 </resources>

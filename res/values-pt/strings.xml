@@ -183,4 +183,26 @@
     <string name="time_left_hours">faltam %1$d h %2$d min</string>
     <string name="download_connecting">Conectando…</string>
     <string name="download_checking">Verificando o arquivo baixado</string>
+    <string name="error_no_menu">Este computador não tem o menu de inicialização do LineageOS.</string>
+    <string name="boot_menu_title">Menu de inicialização</string>
+    <string name="boot_menu_hint">Escolha qual sistema inicia primeiro e remova instalações antigas do menu.</string>
+    <string name="boot_menu_open">Gerenciar o menu de inicialização</string>
+    <string name="boot_menu_body">Escolha o que o menu mostra ao ligar o computador e qual sistema inicia sozinho.</string>
+    <string name="boot_timeout_section">Tempo para escolher</string>
+    <string name="boot_timeout_body">Quanto tempo o menu espera antes de iniciar o sistema padrão.</string>
+    <string name="boot_timeout_seconds">%1$d s</string>
+    <string name="boot_entries_section">Sistemas</string>
+    <string name="boot_entry_place">Pasta %1$s em %2$s</string>
+    <string name="boot_entry_running">Este é o sistema em uso.</string>
+    <string name="boot_entry_default">Inicia por padrão.</string>
+    <string name="boot_entry_hidden">Oculto no menu.</string>
+    <string name="boot_entry_missing">A pasta não foi encontrada.</string>
+    <string name="boot_entry_not_in_menu">Não aparece no menu.</string>
+    <string name="boot_make_default">Iniciar por padrão</string>
+    <string name="boot_hide">Ocultar</string>
+    <string name="boot_show">Mostrar</string>
+    <string name="boot_remove_title">Remover este LineageOS?</string>
+    <string name="boot_remove_body">A pasta %1$s em %2$s será apagada, com os apps e arquivos deste sistema. Não é possível desfazer.</string>
+    <string name="boot_forget_title">Remover do menu?</string>
+    <string name="boot_forget_body">A pasta deste sistema não foi encontrada, então só a opção sai do menu. Não é possível desfazer.</string>
 </resources>

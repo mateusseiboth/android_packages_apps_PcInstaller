@@ -12,7 +12,9 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.File
 import java.io.FileDescriptor
+import org.lineageos.pcinstaller.core.BootEntry
 import org.lineageos.pcinstaller.core.CatalogEntry
+import org.lineageos.pcinstaller.core.DaemonResult
 import org.lineageos.pcinstaller.core.DataForm
 import org.lineageos.pcinstaller.core.FlowEvent
 import org.lineageos.pcinstaller.core.FlowState
@@ -215,6 +217,37 @@ class InstallerViewModel(application: Application) : AndroidViewModel(applicatio
             client.uninstall(partition, folder) { step, percent -> on(FlowEvent.Progressed(step, percent)) }
                 .fold({ FlowEvent.Installed }, FlowEvent::InstallFailed)
         }
+    }
+
+    /** The startup menu screen: reads the menus, then each change rereads them to show what they now hold. */
+    fun openBootMenu() {
+        if (_busy.value) return
+        on(FlowEvent.BootMenuOpened)
+        runDaemon(FlowEvent::BootMenuFailed, ::loadBootMenu)
+    }
+
+    private fun loadBootMenu(client: InstallerClient): FlowEvent =
+        client.bootMenu().fold(FlowEvent::BootMenuLoaded, FlowEvent::BootMenuFailed)
+
+    private fun changeBootMenu(change: (InstallerClient) -> DaemonResult<Unit>) =
+        runDaemon(FlowEvent::BootMenuFailed) { client -> change(client).fold({ loadBootMenu(client) }, FlowEvent::BootMenuFailed) }
+
+    fun chooseBootDefault(entry: BootEntry) = changeBootMenu { it.setBootDefault(entry.key) }
+
+    fun chooseBootTimeout(seconds: Int) = changeBootMenu { it.setBootTimeout(seconds) }
+
+    fun hideBootEntry(entry: BootEntry, hidden: Boolean) = changeBootMenu { it.hideBootEntry(entry.key, hidden) }
+
+    fun askRemoveInstall(entry: BootEntry) = on(FlowEvent.InstallRemoveAsked(entry))
+
+    fun cancelRemoveInstall() = on(FlowEvent.InstallRemoveCancelled)
+
+    /** The install confirmed in the dialog; its progress lines are not shown, the screen stays busy. */
+    fun removeInstall() {
+        val entry = state.value.installToRemove ?: return
+        if (_busy.value) return
+        on(FlowEvent.InstallRemoveCancelled)
+        changeBootMenu { it.removeInstall(entry.id) { _, _ -> } }
     }
 
     fun back() {

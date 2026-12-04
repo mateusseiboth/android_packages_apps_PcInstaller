@@ -76,7 +76,7 @@ static void info_tells_the_firmware_and_the_source(void)
 	setup_machine();
 	CHECK_STR(send("INFO\n"), "OK\n");
 	CHECK(reply_count == 2);
-	CHECK_STR(field(0, "version"), "3");
+	CHECK_STR(field(0, "version"), "4");
 	CHECK_STR(field(0, "uefi"), "1");
 	CHECK_STR(field(0, "live"), "1");
 	CHECK_STR(field(0, "folder"), "lineage");

@@ -53,17 +53,26 @@ static int has_menu(const char *mounted, int is_efi)
 	return is_dir(path);
 }
 
+static void add_scanned_place(struct machine_scan *s, const struct partition *p, const char *mounted, int is_efi)
+{
+	char dir[PATH_MAX];
+	if (!has_menu(mounted, is_efi))
+		return;
+	add_menu_place(s, p, is_efi);
+	snprintf(dir, sizeof dir, "%s/%s", mounted, find_menu_dir(is_efi));
+	if (!s->has_settings)
+		s->has_settings = !read_menu_settings(dir, &s->settings);
+}
+
 static void scan_esp(const char *mounted, const struct partition *p, struct machine_scan *s)
 {
-	if (has_menu(mounted, 1))
-		add_menu_place(s, p, 1);
+	add_scanned_place(s, p, mounted, 1);
 	s->efi_count += find_efi_systems(mounted, p->uuid, s->efi + s->efi_count, MAX_OTHERS - s->efi_count);
 }
 
 static void scan_partition(const char *mounted, const struct partition *p, struct machine_scan *s)
 {
-	if (has_menu(mounted, 0))
-		add_menu_place(s, p, 0);
+	add_scanned_place(s, p, mounted, 0);
 	s->bios_count += find_bios_systems(mounted, p->uuid, find_place_name(p), s->bios + s->bios_count,
 					   MAX_OTHERS - s->bios_count);
 }
@@ -85,6 +94,20 @@ void scan_machine(const struct sys_env *env, const struct sys_ops *ops, const st
 	}
 }
 
+void scan_machine_with(const struct sys_env *env, const struct sys_ops *ops, const struct partition *parts, int count,
+		       const struct partition *writable, struct machine_scan *out)
+{
+	char dir[PATH_MAX];
+	scan_machine(env, ops, parts, count, out);
+	if (!writable)
+		return;
+	build_mount_dir(dir, sizeof dir, env, "probe");
+	if (mount_part(env, ops, writable, dir, 0))
+		return;
+	add_scanned_place(out, writable, dir, 0);
+	ops->umount(env, dir);
+}
+
 void add_menu_place(struct machine_scan *s, const struct partition *part, int is_efi)
 {
 	for (int i = 0; i < s->place_count; i++)
@@ -96,25 +119,58 @@ void add_menu_place(struct machine_scan *s, const struct partition *part, int is
 
 /* ---- writing every menu --------------------------------------------------------------- */
 
-static void build_others(const struct machine_scan *s, int is_efi, char *out, size_t cap)
+/* The other systems, but those the settings hide; each with its id, so the menu can start it by default. */
+static void build_others(const struct machine_scan *s, int is_efi, const struct menu_settings *settings, char *out,
+			 size_t cap)
 {
 	const struct other_system *list = is_efi ? s->efi : s->bios;
 	int count = is_efi ? s->efi_count : s->bios_count;
+	char key[MENU_KEY_MAX];
 	size_t used = 0;
 	out[0] = 0;
 	for (int i = 0; i < count && used < cap; i++) {
-		build_other_entry(out + used, cap - used, &list[i]);
+		build_other_key(key, sizeof key, &list[i]);
+		if (is_hidden_entry(settings, key))
+			continue;
+		build_keyed_other_entry(out + used, cap - used, &list[i], key);
 		used += strlen(out + used);
 	}
+}
+
+/* The settings this menu goes by: the ones being applied, its own, or (a menu without any yet) the scan's. */
+static int sync_settings(const char *dir, const struct machine_scan *s, const struct menu_settings *chosen,
+			 struct menu_settings *out)
+{
+	if (chosen) {
+		*out = *chosen;
+		return make_dirs(dir, 0755) || save_menu_settings(dir, out);
+	}
+	if (!read_menu_settings(dir, out) || !s->has_settings)
+		return 0;
+	*out = s->settings;
+	return make_dirs(dir, 0755) || save_menu_settings(dir, out);
 }
 
 typedef int (*place_action)(const struct sys_env *env, const struct menu_place *place, const char *dir,
 			    const char *others, const char *id, const char *entry);
 
-static int run_in_places(const struct sys_env *env, const struct sys_ops *ops, const struct machine_scan *s,
-			 place_action action, const char *id, const char *entry)
+static int run_in_place(const struct sys_env *env, const struct machine_scan *s, const struct menu_place *place,
+			const char *mounted, const struct menu_settings *chosen, char *others, place_action action,
+			const char *id, const char *entry)
 {
-	char mounted[PATH_MAX], dir[PATH_MAX * 2], *others = malloc(OTHERS_MAX);
+	char dir[PATH_MAX * 2];
+	struct menu_settings settings;
+	snprintf(dir, sizeof dir, "%s/%s", mounted, find_menu_dir(place->is_efi));
+	if (sync_settings(dir, s, chosen, &settings))
+		return -1;
+	build_others(s, place->is_efi, &settings, others, OTHERS_MAX);
+	return action(env, place, dir, others, id, entry);
+}
+
+static int run_in_places(const struct sys_env *env, const struct sys_ops *ops, const struct machine_scan *s,
+			 const struct menu_settings *chosen, place_action action, const char *id, const char *entry)
+{
+	char mounted[PATH_MAX], *others = malloc(OTHERS_MAX);
 	int failed = !others;
 	build_mount_dir(mounted, sizeof mounted, env, "menu");
 	for (int i = 0; !failed && i < s->place_count; i++) {
@@ -123,9 +179,7 @@ static int run_in_places(const struct sys_env *env, const struct sys_ops *ops, c
 			failed = 1;
 			break;
 		}
-		snprintf(dir, sizeof dir, "%s/%s", mounted, find_menu_dir(place->is_efi));
-		build_others(s, place->is_efi, others, OTHERS_MAX);
-		failed = action(env, place, dir, others, id, entry);
+		failed = run_in_place(env, s, place, mounted, chosen, others, action, id, entry);
 		ops->umount(env, mounted);
 	}
 	free(others);
@@ -142,7 +196,7 @@ static int save_entry_in(const struct sys_env *env, const struct menu_place *pla
 int apply_menu_entry(const struct sys_env *env, const struct sys_ops *ops, const struct machine_scan *s,
 		     const char *id, const char *entry)
 {
-	return run_in_places(env, ops, s, save_entry_in, id, entry);
+	return run_in_places(env, ops, s, NULL, save_entry_in, id, entry);
 }
 
 int apply_install_entry(const struct sys_env *env, const struct sys_ops *ops, const struct machine_scan *s,
@@ -195,7 +249,7 @@ static int drop_entry_in(const struct sys_env *env, const struct menu_place *pla
 int drop_menu_entry(const struct sys_env *env, const struct sys_ops *ops, const struct machine_scan *s,
 		    const char *id)
 {
-	return run_in_places(env, ops, s, drop_entry_in, id, NULL);
+	return run_in_places(env, ops, s, NULL, drop_entry_in, id, NULL);
 }
 
 int count_efi_menus(const struct machine_scan *s)
@@ -204,4 +258,66 @@ int count_efi_menus(const struct machine_scan *s)
 	for (int i = 0; i < s->place_count; i++)
 		n += s->places[i].is_efi != 0;
 	return n;
+}
+
+/* ---- the boot menu screen ------------------------------------------------------------- */
+
+static int rebuild_in(const struct sys_env *env, const struct menu_place *place, const char *dir, const char *others,
+		      const char *id, const char *entry)
+{
+	(void)env;
+	(void)id;
+	(void)entry;
+	return rebuild_menu(dir, others, NULL, place->is_efi);
+}
+
+int apply_menu_settings(const struct sys_env *env, const struct sys_ops *ops, const struct machine_scan *s,
+			const struct menu_settings *settings)
+{
+	return run_in_places(env, ops, s, settings, rebuild_in, NULL, NULL);
+}
+
+static int has_install(const struct menu_reading *r, const char *id)
+{
+	for (int i = 0; i < r->install_count; i++)
+		if (!strcmp(r->installs[i].id, id))
+			return 1;
+	return 0;
+}
+
+static void read_menu_dir(const char *dir, struct menu_reading *out, int is_first)
+{
+	struct menu_install found[MAX_MENU_INSTALLS];
+	int count = list_menu_installs(dir, found, MAX_MENU_INSTALLS);
+	for (int i = 0; i < count && out->install_count < MAX_MENU_INSTALLS; i++)
+		if (!has_install(out, found[i].id))
+			out->installs[out->install_count++] = found[i];
+	if (is_first)
+		read_menu_default(dir, out->default_key, sizeof out->default_key);
+}
+
+/* Read-only where the kernel allows it; the running install's partition only mounts as it already is. */
+static int mount_for_reading(const struct sys_env *env, const struct sys_ops *ops, const struct partition *p,
+			     const char *dir)
+{
+	return mount_part(env, ops, p, dir, 1) && mount_part(env, ops, p, dir, 0) ? -1 : 0;
+}
+
+int read_menu_places(const struct sys_env *env, const struct sys_ops *ops, const struct machine_scan *s,
+		     struct menu_reading *out)
+{
+	char mounted[PATH_MAX], dir[PATH_MAX * 2];
+	int menus = 0;
+	*out = (struct menu_reading){ .settings = { .timeout = DEFAULT_TIMEOUT } };
+	if (s->has_settings)
+		out->settings = s->settings;
+	build_mount_dir(mounted, sizeof mounted, env, "menu");
+	for (int i = 0; i < s->place_count; i++) {
+		if (mount_for_reading(env, ops, s->places[i].part, mounted))
+			continue;
+		snprintf(dir, sizeof dir, "%s/%s", mounted, find_menu_dir(s->places[i].is_efi));
+		read_menu_dir(dir, out, !menus++);
+		ops->umount(env, mounted);
+	}
+	return menus ? 0 : -1;
 }
