@@ -23,13 +23,14 @@ import org.lineageos.pcinstaller.core.InstallerClient
 import org.lineageos.pcinstaller.core.InstallerFlow
 import org.lineageos.pcinstaller.core.InstallStep
 import org.lineageos.pcinstaller.core.Partition
+import org.lineageos.pcinstaller.core.Addon
 import org.lineageos.pcinstaller.core.Patch
 import org.lineageos.pcinstaller.core.SourceInfo
 import org.lineageos.pcinstaller.core.SystemForm
 import org.lineageos.pcinstaller.core.Updates
 import org.lineageos.pcinstaller.core.fold
 
-/** Opens the update or patch file the person chose; each command gets a fresh descriptor at offset 0. */
+/** Opens the update, patch or add-on file the person chose; each command gets a fresh descriptor at offset 0. */
 typealias PackageOpener = () -> ParcelFileDescriptor?
 
 /** Runs the daemon calls off the main thread and feeds their results to InstallerFlow. */
@@ -66,13 +67,17 @@ class InstallerViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     private fun load(client: InstallerClient): FlowEvent = client.info().fold(
-        { source -> client.partitions().fold({ FlowEvent.Loaded(source, it, findPatches(client, source), RunningSystem.read()) }, FlowEvent::LoadFailed) },
+        { source -> client.partitions().fold({ FlowEvent.Loaded(source, it, findPatches(client, source), RunningSystem.read(), findAddons(client, source)) }, FlowEvent::LoadFailed) },
         FlowEvent::LoadFailed,
     )
 
     /** Only an installed system has patches; a daemon without PATCHES shows none. */
     private fun findPatches(client: InstallerClient, source: SourceInfo): List<Patch> =
         source.installed?.let { client.patches().fold({ it }, { emptyList() }) }.orEmpty()
+
+    /** Only an installed system has add-ons; a daemon without ADDONS shows none. */
+    private fun findAddons(client: InstallerClient, source: SourceInfo): List<Addon> =
+        source.installed?.let { client.addons().fold({ it }, { emptyList() }) }.orEmpty()
 
     private fun onProgress(step: InstallStep, percent: Int) =
         on(FlowEvent.Progressed(step, percent))
@@ -87,7 +92,7 @@ class InstallerViewModel(application: Application) : AndroidViewModel(applicatio
         return file.use { block(it.fileDescriptor) }
     }
 
-    /** The person picked an update or patch file: ask pc-installd what it is. */
+    /** The person picked an update, patch or add-on file: ask pc-installd what it is. */
     fun readPackage(open: PackageOpener) {
         openPackage = open
         runDaemon(FlowEvent::PackageFailed) { client -> readPackageWith(client, open) }
@@ -166,6 +171,19 @@ class InstallerViewModel(application: Application) : AndroidViewModel(applicatio
         on(FlowEvent.PatchRemoveStarted)
         runDaemon(FlowEvent::InstallFailed) { client ->
             client.removePatch(patch.name).fold({ FlowEvent.Installed }, FlowEvent::InstallFailed)
+        }
+    }
+
+    fun askRemoveAddon(addon: Addon) = on(FlowEvent.AddonRemoveAsked(addon))
+
+    fun cancelRemoveAddon() = on(FlowEvent.AddonRemoveCancelled)
+
+    fun removeAddon() {
+        val addon = state.value.addonToRemove ?: return
+        if (_busy.value) return
+        on(FlowEvent.AddonRemoveStarted)
+        runDaemon(FlowEvent::InstallFailed) { client ->
+            client.removeAddon(addon.name).fold({ FlowEvent.Installed }, FlowEvent::InstallFailed)
         }
     }
 

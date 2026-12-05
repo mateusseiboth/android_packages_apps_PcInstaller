@@ -224,6 +224,8 @@ data lines, then `OK` or `ERR code=<error>`.
 | `APPLY_PACKAGE locale=` (+fd) | `PROGRESS step= percent=`, then `OK reboot=1` | stages the update (next boot) or applies the patch |
 | `PATCHES` | `PATCH name= version= description= kernel= initrd=` | the applied patches, in name order |
 | `REMOVE_PATCH name=` | none: `OK reboot=1` | deletes the patch (it stops at the next boot) and puts back `kernel.old`/`initrd.old.img` when it replaced them and no other patch did; `bad_request` for an unknown name |
+| `ADDONS` | `ADDON name= title= size= bundled=` | the add-ons laid over the system at boot (`addons/*.img`), in name order; `bundled=1`: the installer wrote it (no json next to it, or `google`/`none`), so it cannot be removed here |
+| `REMOVE_ADDON name=` | none: `OK reboot=1` | deletes the add-on (it stops at the next boot); `bad_request` for an unknown or bundled one |
 | `BOOT_MENU` | `MENU menus= timeout=`, then `ENTRY key= kind=lineage/other title= id= part= folder= found= running= hidden= default= in_menu=` | the startup menu: `menus` counts the menu directories (0: no menu of ours), each install of the menus and each one found on a disk (`found=0`: its folder is gone, `in_menu=0`: it has no entry), then the other systems; `default=1` on what `grub.cfg` starts |
 | `SET_BOOT_MENU default= timeout=` | none | either field or both: the entry started by default (one with `in_menu=1`; it is shown again if hidden) and the seconds the menu waits (1 to 300); `bad_request` otherwise, `no_menu` without a menu |
 | `HIDE_BOOT_ENTRY key= hidden=0/1` | none | hides an entry from every menu or shows it again; hiding the default entry drops that choice; `running_system` for the running install |
@@ -231,7 +233,13 @@ data lines, then `OK` or `ERR code=<error>`.
 
 `(+fd)`: the package's file descriptor travels with the line (`SCM_RIGHTS`); pc-installd closes it after the
 command. The four package commands are specified in `device/pc/pc_x86_64/docs/UPDATES.md`; pc-installd answers
-errors with `ERR code=` like every other command (the app also accepts `ERROR code=`). `PACKAGE_INFO` reads the
+errors with `ERR code=` like every other command (the app also accepts `ERROR code=`). `PACKAGE_INFO` and `APPLY_PACKAGE` also take an add-on zip (`addon.img` and `addon.json` stored without
+compression, as `device/pc/pc_x86_64/addons/make_addon.py` writes it), told by its first bytes: `PACKAGE_INFO` answers
+`OK type=addon name= description=<title> size=`, and `APPLY_PACKAGE` writes `addons/<NN>-<name>.img` (NN above every
+existing one, or the same file when the name is already there) with a `.json` next to it, then `OK reboot=1`. An add-on
+is not signed: `bad_package` unless `addon.json` says format 1, Android 17, arch x86_64 and a name of `a-z0-9-`, and the
+image is ext4; `bad_request` for the names `google` and `none`. Updates keep `addons/`.
+`PACKAGE_INFO` reads the
 whole package to check every hash and writes nothing; its `size` is what the package writes (images
 decompressed, kernel, initrd). `APPLY_PACKAGE` checks the room first (`no_room`) and reports the steps
 `prepare`, `kernel`, `system`, `boot`, `finish`.

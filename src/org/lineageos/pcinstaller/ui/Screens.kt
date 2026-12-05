@@ -17,6 +17,7 @@ import androidx.compose.material.icons.rounded.Computer
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Downloading
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.FileOpen
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.InstallDesktop
@@ -67,6 +68,7 @@ import org.lineageos.pcinstaller.core.Offer
 import org.lineageos.pcinstaller.core.PackageInfo
 import org.lineageos.pcinstaller.core.PackageType
 import org.lineageos.pcinstaller.core.Partition
+import org.lineageos.pcinstaller.core.Addon
 import org.lineageos.pcinstaller.core.Patch
 import org.lineageos.pcinstaller.core.SystemForm
 import org.lineageos.pcinstaller.core.Task
@@ -87,12 +89,15 @@ class Actions(
     val cancelUninstall: () -> Unit,
     val uninstall: () -> Unit,
     val prepareKey: () -> Unit,
-    /** Opens the file picker for an update or patch file. */
+    /** Opens the file picker for an update, patch or add-on file (told apart by content). */
     val pickPackage: () -> Unit,
     val applyPackage: () -> Unit,
     val askRemovePatch: (Patch) -> Unit,
     val cancelRemovePatch: () -> Unit,
     val removePatch: () -> Unit,
+    val askRemoveAddon: (Addon) -> Unit,
+    val cancelRemoveAddon: () -> Unit,
+    val removeAddon: () -> Unit,
     val checkForUpdates: () -> Unit,
     val download: (CatalogEntry) -> Unit,
     val cancelDownload: () -> Unit,
@@ -415,6 +420,8 @@ private val TASK_TITLES = mapOf(
     Task.APPLY_UPDATE to R.string.updating_title,
     Task.APPLY_PATCH to R.string.applying_patch_title,
     Task.REMOVE_PATCH to R.string.removing_patch_title,
+    Task.APPLY_ADDON to R.string.applying_addon_title,
+    Task.REMOVE_ADDON to R.string.removing_addon_title,
 )
 
 /** Only the installs and updates from a USB drive need the drive to stay in. Downloads: DownloadingScreen. */
@@ -425,6 +432,8 @@ private val TASK_BODIES = mapOf(
     Task.APPLY_UPDATE to R.string.package_progress_body,
     Task.APPLY_PATCH to R.string.package_progress_body,
     Task.REMOVE_PATCH to R.string.package_progress_body,
+    Task.APPLY_ADDON to R.string.package_progress_body,
+    Task.REMOVE_ADDON to R.string.package_progress_body,
 )
 
 /** What is being done, its percent and a bar, in one card. */
@@ -486,6 +495,8 @@ private val FINISHED_TEXTS = mapOf(
     Task.APPLY_UPDATE to (R.string.update_ready_title to R.string.update_ready_body),
     Task.APPLY_PATCH to (R.string.patch_ready_title to R.string.patch_ready_body),
     Task.REMOVE_PATCH to (R.string.patch_removed_title to R.string.patch_removed_body),
+    Task.APPLY_ADDON to (R.string.addon_ready_title to R.string.addon_ready_body),
+    Task.REMOVE_ADDON to (R.string.addon_removed_title to R.string.addon_removed_body),
 )
 
 /** The tasks that write GRUB from a USB drive, which may need that drive's key. */
@@ -548,6 +559,14 @@ fun UpdateHomeScreen(state: FlowState, busy: Boolean, actions: Actions) {
             }
         }
 
+        ContentCard(title = stringResource(R.string.addons_section), icon = Icons.Rounded.Extension, accent = Accent.TERTIARY) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                state.addons.forEach { AddonTile(it, busy, actions) }
+                if (state.addons.isEmpty()) Hint(stringResource(R.string.addons_none))
+                OutlinedButton(onClick = actions.pickPackage, enabled = !busy) { Text(stringResource(R.string.addon_add)) }
+            }
+        }
+
         ContentCard(title = stringResource(R.string.usb_section), icon = Icons.Rounded.Usb, accent = Accent.SECONDARY) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Hint(stringResource(R.string.update_body))
@@ -568,6 +587,10 @@ fun UpdateHomeScreen(state: FlowState, busy: Boolean, actions: Actions) {
         state.patchToRemove?.let {
             ConfirmDialog(stringResource(R.string.patch_remove_title, it.name), stringResource(R.string.patch_remove_body),
                 actions.removePatch, actions.cancelRemovePatch)
+        }
+        state.addonToRemove?.let {
+            ConfirmDialog(stringResource(R.string.addon_remove_title, it.title), stringResource(R.string.patch_remove_body),
+                actions.removeAddon, actions.cancelRemoveAddon)
         }
         Gap()
     }
@@ -619,13 +642,36 @@ private fun PatchTile(patch: Patch, busy: Boolean, actions: Actions) {
     }
 }
 
+@Composable
+private fun AddonTile(addon: Addon, busy: Boolean, actions: Actions) {
+    val context = LocalContext.current
+    ActionTile {
+        IconTile(Icons.Rounded.Extension, Accent.TERTIARY, size = 44.dp)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(addon.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(
+                if (addon.isBundled) stringResource(R.string.addon_bundled) else Texts.bytes(context, addon.size),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (!addon.isBundled) TextButton(
+            onClick = { actions.askRemoveAddon(addon) },
+            enabled = !busy,
+            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+        ) { Text(stringResource(R.string.uninstall_confirm)) }
+    }
+}
+
 private val PACKAGE_TITLES = mapOf(
     PackageType.UPDATE to R.string.package_update_title,
     PackageType.PATCH to R.string.package_patch_title,
+    PackageType.ADDON to R.string.package_addon_title,
     PackageType.UNKNOWN to R.string.package_unknown_title,
 )
-private val PACKAGE_BUTTONS = mapOf(PackageType.UPDATE to R.string.package_install, PackageType.PATCH to R.string.package_apply)
-private val PACKAGE_NOTES = mapOf(PackageType.UPDATE to R.string.package_update_note, PackageType.PATCH to R.string.package_patch_note)
+private val PACKAGE_BUTTONS = mapOf(PackageType.UPDATE to R.string.package_install, PackageType.PATCH to R.string.package_apply,
+    PackageType.ADDON to R.string.package_add)
+private val PACKAGE_NOTES = mapOf(PackageType.UPDATE to R.string.package_update_note, PackageType.PATCH to R.string.package_patch_note,
+    PackageType.ADDON to R.string.package_addon_note)
 
 /** The card's label and value rows for each kind of file; empty values are left out. */
 private val PACKAGE_ROWS: Map<PackageType, (Context, PackageInfo, String) -> List<Pair<Int, String>>> = mapOf(
@@ -642,6 +688,13 @@ private val PACKAGE_ROWS: Map<PackageType, (Context, PackageInfo, String) -> Lis
             R.string.package_name to info.name,
             R.string.package_description to info.description,
             R.string.package_version to info.version,
+            R.string.package_size to Texts.bytes(c, info.size),
+        )
+    },
+    PackageType.ADDON to { c, info, _ ->
+        listOf(
+            R.string.package_addon_name to info.name,
+            R.string.package_addon_about to info.description,
             R.string.package_size to Texts.bytes(c, info.size),
         )
     },

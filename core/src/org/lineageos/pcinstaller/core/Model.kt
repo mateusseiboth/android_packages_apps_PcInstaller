@@ -82,9 +82,9 @@ enum class InstallStep(val wire: String) {
     }
 }
 
-/** What a package file is: a whole new system, or a patch laid over this one. */
+/** What a package file is: a whole new system, a patch laid over this one, or an add-on zip. */
 enum class PackageType(val wire: String) {
-    UPDATE("update"), PATCH("patch"), UNKNOWN("");
+    UPDATE("update"), PATCH("patch"), ADDON("addon"), UNKNOWN("");
 
     companion object {
         fun fromWire(wire: String?): PackageType = entries.firstOrNull { it.wire == wire } ?: UNKNOWN
@@ -95,7 +95,7 @@ enum class PackageType(val wire: String) {
 data class PackageInfo(
     val type: PackageType,
     val version: String,
-    /** Patches only: short id and one line in English. */
+    /** Patches and add-ons: short id. The description is a patch's line in English, or an add-on's title. */
     val name: String,
     val description: String,
     /** Updates only: gapps, microg or none. */
@@ -120,6 +120,7 @@ private fun isDifferent(a: String, b: String): Boolean = a.isNotEmpty() && b.isN
 private val MISMATCHES: Map<PackageType, (PackageInfo) -> InstallError?> = mapOf(
     PackageType.UPDATE to { p -> InstallError.WRONG_FLAVOR.takeIf { isDifferent(p.flavor, p.currentFlavor) } },
     PackageType.PATCH to { p -> InstallError.WRONG_BASE.takeIf { isDifferent(p.build, p.currentBuild) } },
+    PackageType.ADDON to { null },
     PackageType.UNKNOWN to { InstallError.BAD_PACKAGE },
 )
 
@@ -130,6 +131,14 @@ data class Patch(
     val description: String,
     val replacesKernel: Boolean,
     val replacesInitrd: Boolean,
+)
+
+/** An add-on laid over the running system at boot (ADDONS); isBundled: the installer wrote it, so it stays. */
+data class Addon(
+    val name: String,
+    val title: String,
+    val size: Long,
+    val isBundled: Boolean,
 )
 
 /** One entry of the startup menu (BOOT_MENU): a LineageOS install, or another system the menu starts. */

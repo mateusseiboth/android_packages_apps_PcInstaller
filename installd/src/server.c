@@ -8,6 +8,7 @@
 #include <time.h>
 #include <unistd.h>
 
+#include "addon.h"
 #include "apply.h"
 #include "biosboot.h"
 #include "disks.h"
@@ -548,11 +549,43 @@ static void add_package_fields(struct line *l, const struct manifest *m, const s
 	line_add_u64(l, "size", measure_package(m));
 }
 
+/* An add-on zip (addon.h) shares PACKAGE_INFO and APPLY_PACKAGE: it is told by its content. It is not signed. */
+static const char *handle_addon_info(const struct request *q)
+{
+	struct apply_job job;
+	struct addon_zip zip;
+	const char *error = open_running(q, &job);
+	error = error ? error : open_addon_zip(&zip, q->fd);
+	if (error)
+		return error;
+	line_add(q->ok, "type", "addon");
+	line_add(q->ok, "name", zip.name);
+	line_add(q->ok, "description", zip.title);
+	line_add_u64(q->ok, "size", zip.image_size);
+	return NULL;
+}
+
+static const char *handle_apply_addon(const struct request *q)
+{
+	struct apply_job job;
+	struct addon_zip zip;
+	const char *error = open_running(q, &job);
+	error = error ? error : open_addon_zip(&zip, q->fd);
+	if (!error)
+		run_add_addon(&job, &zip, on_progress, (void *)q, &error);
+	q->s->count = 0; /* free space changed */
+	if (!error)
+		line_add_u64(q->ok, "reboot", 1);
+	return error;
+}
+
 /* Reads the whole package to check every hash; writes nothing. */
 static const char *handle_package_info(const struct request *q)
 {
 	struct apply_job job;
 	struct package pkg = { 0 };
+	if (is_addon_zip(q->fd))
+		return handle_addon_info(q);
 	const char *error = open_request_package(q, &job, &pkg);
 	error = error ? error : check_members(&pkg);
 	if (!error) {
@@ -574,6 +607,8 @@ static const char *handle_apply_package(const struct request *q)
 {
 	struct apply_job job;
 	struct package pkg = { 0 };
+	if (is_addon_zip(q->fd))
+		return handle_apply_addon(q);
 	const char *locale = find_field(q->m, "locale") ? find_field(q->m, "locale") : "";
 	const char *error = is_valid_locale(locale) ? open_request_package(q, &job, &pkg) : "bad_request";
 	if (!error) {
@@ -617,6 +652,39 @@ static const char *handle_remove_patch(const struct request *q)
 	const char *error = name && is_valid_patch_name(name) ? open_running(q, &job) : "bad_request";
 	if (!error)
 		run_remove_patch(&job, name, &error);
+	if (!error)
+		line_add_u64(q->ok, "reboot", 1);
+	return error;
+}
+
+static void send_addon(void *ctx, const struct addon_info *addon)
+{
+	const struct request *q = ctx;
+	struct line l;
+	line_begin(&l, "ADDON");
+	line_add(&l, "name", addon->name);
+	line_add(&l, "title", addon->title);
+	line_add_u64(&l, "size", addon->size);
+	line_add_u64(&l, "bundled", (unsigned long long)addon->is_bundled);
+	send_line(q, &l);
+}
+
+static const char *handle_addons(const struct request *q)
+{
+	struct apply_job job;
+	const char *error = open_running(q, &job);
+	if (error)
+		return error;
+	return list_addons(&job, send_addon, (void *)q) ? "mount_failed" : NULL;
+}
+
+static const char *handle_remove_addon(const struct request *q)
+{
+	struct apply_job job;
+	const char *name = find_field(q->m, "name");
+	const char *error = name && is_valid_patch_name(name) ? open_running(q, &job) : "bad_request";
+	if (!error)
+		run_remove_addon(&job, name, &error);
 	if (!error)
 		line_add_u64(q->ok, "reboot", 1);
 	return error;
@@ -793,6 +861,7 @@ static const struct {
 	{ "FIND_UPDATE", handle_find_update }, { "ENROLL_KEY", handle_enroll_key },
 	{ "PACKAGE_INFO", handle_package_info }, { "APPLY_PACKAGE", handle_apply_package },
 	{ "PATCHES", handle_patches },	 { "REMOVE_PATCH", handle_remove_patch },
+	{ "ADDONS", handle_addons },	 { "REMOVE_ADDON", handle_remove_addon },
 	{ "BOOT_MENU", handle_boot_menu }, { "SET_BOOT_MENU", handle_set_boot_menu },
 	{ "HIDE_BOOT_ENTRY", handle_hide_boot_entry }, { "REMOVE_INSTALL", handle_remove_install },
 };

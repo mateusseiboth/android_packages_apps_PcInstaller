@@ -38,11 +38,11 @@ class InstallerClient(private val transport: Transport) {
     /** Queues the source's key for MokManager; the password the user types at the next start. */
     fun enrollKey(): DaemonResult<String> = request("ENROLL_KEY") { lines -> lines.single("MOK")["password"].orEmpty() }
 
-    /** Reads an update or patch file; the reply's fields are on its OK line. */
+    /** Reads an update, patch or add-on file; the reply's fields are on its OK line. */
     fun packageInfo(file: FileDescriptor): DaemonResult<PackageInfo> =
         request("PACKAGE_INFO", file = file) { lines -> lines.single("OK").toPackageInfo() }
 
-    /** Stages an update or applies a patch; it takes effect on the next start. locale: the app's language tag. */
+    /** Stages an update, applies a patch or adds an add-on; it takes effect on the next start. locale: the app's language tag. */
     fun applyPackage(file: FileDescriptor, locale: String, onProgress: (InstallStep, Int) -> Unit): DaemonResult<Unit> =
         request("APPLY_PACKAGE", "locale" to locale, file = file, onLine = { m -> m.reportProgress(onProgress) }) { }
 
@@ -51,6 +51,12 @@ class InstallerClient(private val transport: Transport) {
 
     /** Takes effect on the next start. */
     fun removePatch(name: String): DaemonResult<Unit> = request("REMOVE_PATCH", "name" to name) { }
+
+    fun addons(): DaemonResult<List<Addon>> =
+        request("ADDONS") { lines -> lines.filter { it.word == "ADDON" }.map { it.toAddon() } }
+
+    /** Takes effect on the next start. */
+    fun removeAddon(name: String): DaemonResult<Unit> = request("REMOVE_ADDON", "name" to name) { }
 
     /** The startup menu's entries: every LineageOS install found and the other systems. */
     fun bootMenu(): DaemonResult<BootMenu> = request("BOOT_MENU") { lines -> lines.toBootMenu() }
@@ -152,6 +158,10 @@ private fun Message.toPackageInfo() = PackageInfo(
 private fun Message.toPatch() = Patch(
     this["name"].orEmpty(), this["version"].orEmpty(), this["description"].orEmpty(),
     replacesKernel = flag("kernel"), replacesInitrd = flag("initrd"),
+)
+
+private fun Message.toAddon() = Addon(
+    this["name"].orEmpty(), this["title"].orEmpty(), long("size"), isBundled = flag("bundled"),
 )
 
 private fun List<Message>.toBootMenu(): BootMenu {

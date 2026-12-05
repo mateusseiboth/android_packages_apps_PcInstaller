@@ -9,7 +9,7 @@ enum class Screen {
 enum class KeyStep { NONE, NEEDED, QUEUED }
 
 /** What the progress screen is doing. */
-enum class Task { INSTALL, UPDATE, REMOVE, APPLY_UPDATE, APPLY_PATCH, REMOVE_PATCH, DOWNLOAD }
+enum class Task { INSTALL, UPDATE, REMOVE, APPLY_UPDATE, APPLY_PATCH, REMOVE_PATCH, APPLY_ADDON, REMOVE_ADDON, DOWNLOAD }
 
 data class FlowState(
     val screen: Screen = Screen.WELCOME,
@@ -35,6 +35,9 @@ data class FlowState(
     val patches: List<Patch> = emptyList(),
     val packageInfo: PackageInfo? = null,
     val patchToRemove: Patch? = null,
+    /** Installed system: the add-ons laid over it, and the one to remove. */
+    val addons: List<Addon> = emptyList(),
+    val addonToRemove: Addon? = null,
     /** Installed system: its build and edition, and what the online list offers (null until checked). */
     val running: RunningBuild? = null,
     val offer: Offer? = null,
@@ -72,6 +75,7 @@ sealed interface FlowEvent {
         val partitions: List<Partition>,
         val patches: List<Patch> = emptyList(),
         val running: RunningBuild? = null,
+        val addons: List<Addon> = emptyList(),
     ) : FlowEvent
     data class LoadFailed(val error: InstallError) : FlowEvent
     data class PartitionChosen(val partition: Partition, val state: InstallState) : FlowEvent
@@ -99,6 +103,9 @@ sealed interface FlowEvent {
     data class PatchRemoveAsked(val patch: Patch) : FlowEvent
     data object PatchRemoveCancelled : FlowEvent
     data object PatchRemoveStarted : FlowEvent
+    data class AddonRemoveAsked(val addon: Addon) : FlowEvent
+    data object AddonRemoveCancelled : FlowEvent
+    data object AddonRemoveStarted : FlowEvent
     data class OfferFound(val offer: Offer) : FlowEvent
     data class OfferFailed(val error: InstallError) : FlowEvent
     data object DownloadStarted : FlowEvent
@@ -127,8 +134,11 @@ object InstallerFlow {
     private val FINISHED = mapOf(
         Task.INSTALL to Screen.DONE, Task.UPDATE to Screen.DONE, Task.REMOVE to Screen.REMOVED,
         Task.APPLY_UPDATE to Screen.DONE, Task.APPLY_PATCH to Screen.DONE, Task.REMOVE_PATCH to Screen.DONE,
+        Task.APPLY_ADDON to Screen.DONE, Task.REMOVE_ADDON to Screen.DONE,
     )
-    private val PACKAGE_TASKS = mapOf(PackageType.UPDATE to Task.APPLY_UPDATE, PackageType.PATCH to Task.APPLY_PATCH)
+    private val PACKAGE_TASKS = mapOf(PackageType.UPDATE to Task.APPLY_UPDATE, PackageType.PATCH to Task.APPLY_PATCH,
+        PackageType.ADDON to Task.APPLY_ADDON,
+    )
 
     fun reduce(s: FlowState, e: FlowEvent): FlowState = when (e) {
         FlowEvent.Start -> s.copy(screen = Screen.LOADING, error = null, update = null, packageInfo = null)
@@ -159,6 +169,9 @@ object InstallerFlow {
         is FlowEvent.PatchRemoveAsked -> s.copy(patchToRemove = e.patch)
         FlowEvent.PatchRemoveCancelled -> s.copy(patchToRemove = null)
         FlowEvent.PatchRemoveStarted -> startTask(s, Task.REMOVE_PATCH)
+        is FlowEvent.AddonRemoveAsked -> s.copy(addonToRemove = e.addon.takeUnless { it.isBundled })
+        FlowEvent.AddonRemoveCancelled -> s.copy(addonToRemove = null)
+        FlowEvent.AddonRemoveStarted -> startTask(s, Task.REMOVE_ADDON)
         is FlowEvent.OfferFound -> s.copy(offer = e.offer, error = null)
         is FlowEvent.OfferFailed -> s.copy(offer = null, error = e.error)
         // A download ends in PackageRead (the package screen) or DownloadFailed, never in Installed.
@@ -188,7 +201,7 @@ object InstallerFlow {
     }
 
     private fun startTask(s: FlowState, task: Task) = s.copy(
-        screen = Screen.INSTALLING, task = task, isConfirmingUninstall = false, patchToRemove = null,
+        screen = Screen.INSTALLING, task = task, isConfirmingUninstall = false, patchToRemove = null, addonToRemove = null,
         step = InstallStep.PREPARE, percent = 0,
     )
 
@@ -202,7 +215,7 @@ object InstallerFlow {
     private fun onLoaded(s: FlowState, e: FlowEvent.Loaded): FlowState {
         val screen = findLoadedScreen(e.source)
         val error = InstallError.SOURCE_MISSING.takeIf { screen == Screen.FAILED }
-        return s.copy(source = e.source, partitions = e.partitions, patches = e.patches, running = e.running, offer = null,
+        return s.copy(source = e.source, partitions = e.partitions, patches = e.patches, addons = e.addons, running = e.running, offer = null,
             screen = screen, error = error)
     }
 

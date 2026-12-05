@@ -26,7 +26,7 @@ private val BACKABLE = setOf(
     Screen.PARTITIONS, Screen.FORMS, Screen.SUMMARY, Screen.FAILED, Screen.UPDATE_FOUND, Screen.PACKAGE, Screen.BOOT_MENU,
 )
 
-/** Update and patch files are .tar files that document providers may report under any type. */
+/** Update and patch files are .tar files, add-ons .zip files; that document providers may report under any type. */
 private val PACKAGE_TYPES = arrayOf("*/*")
 
 @Composable
@@ -80,6 +80,9 @@ fun InstallerApp(viewModel: InstallerViewModel, isLive: Boolean, onReboot: () ->
         askRemovePatch = viewModel::askRemovePatch,
         cancelRemovePatch = viewModel::cancelRemovePatch,
         removePatch = viewModel::removePatch,
+        askRemoveAddon = viewModel::askRemoveAddon,
+        cancelRemoveAddon = viewModel::cancelRemoveAddon,
+        removeAddon = viewModel::removeAddon,
         checkForUpdates = viewModel::checkForUpdates,
         download = viewModel::download,
         cancelDownload = viewModel::cancelDownload,
