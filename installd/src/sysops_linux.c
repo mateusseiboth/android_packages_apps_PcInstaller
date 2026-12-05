@@ -67,7 +67,11 @@ static int linux_mount_image(const struct sys_env *env, const char *file, const 
 	int attached = backing >= 0 && loop >= 0 && !ioctl(loop, LOOP_CONFIGURE, &cfg);
 	if (backing >= 0)
 		close(backing);
-	int mounted = attached && !linux_mount(env, dev, dir, "ext4", 1);
+	/* The built system is ext4; the ISO's copy may be EROFS, compressed (pc-init tries the same list). */
+	static const char *const TYPES[] = { "ext4", "erofs" };
+	int mounted = 0;
+	for (size_t i = 0; attached && !mounted && i < sizeof TYPES / sizeof *TYPES; i++)
+		mounted = !linux_mount(env, dev, dir, TYPES[i], 1);
 	if (loop >= 0)
 		close(loop);
 	return mounted ? 0 : -1;
