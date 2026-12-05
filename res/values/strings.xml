@@ -194,11 +194,6 @@
     <string name="boot_timeout_seconds">%1$d s</string>
     <string name="boot_entries_section">Systems</string>
     <string name="boot_entry_place">Folder %1$s on %2$s</string>
-    <string name="boot_entry_running">This is the system in use.</string>
-    <string name="boot_entry_default">Starts by default.</string>
-    <string name="boot_entry_hidden">Hidden from the menu.</string>
-    <string name="boot_entry_missing">Its folder was not found.</string>
-    <string name="boot_entry_not_in_menu">Not in the menu.</string>
     <string name="boot_make_default">Start by default</string>
     <string name="boot_hide">Hide</string>
     <string name="boot_show">Show</string>
@@ -206,4 +201,10 @@
     <string name="boot_remove_body">The folder %1$s on %2$s will be deleted, with the apps and files of this system. This can\'t be undone.</string>
     <string name="boot_forget_title">Remove from the menu?</string>
     <string name="boot_forget_body">The folder of this system was not found, so only its entry leaves the menu. This can\'t be undone.</string>
+    <string name="updates_online_title">Online updates</string>
+    <string name="boot_chip_running">In use</string>
+    <string name="boot_chip_default">Default</string>
+    <string name="boot_chip_hidden">Hidden</string>
+    <string name="boot_chip_missing">Folder not found</string>
+    <string name="boot_chip_not_in_menu">Not in the menu</string>
 </resources>

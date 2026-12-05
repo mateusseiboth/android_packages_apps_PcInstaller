@@ -7,42 +7,41 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.InsertDriveFile
 import androidx.compose.material.icons.rounded.Android
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Computer
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Downloading
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.FileOpen
 import androidx.compose.material.icons.rounded.FolderOpen
-import androidx.compose.material.icons.automirrored.rounded.InsertDriveFile
 import androidx.compose.material.icons.rounded.InstallDesktop
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Restore
-import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.TaskAlt
+import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Usb
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -52,6 +51,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import org.lineageos.pcinstaller.R
 import org.lineageos.pcinstaller.core.BootEntry
@@ -121,6 +121,38 @@ private fun ErrorNote(error: InstallError?) {
     error?.let { Note(stringResource(Texts.error(it)), isError = true) }
 }
 
+@Composable
+private fun Hint(text: String) {
+    Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+/** A button with its icon in front. */
+@Composable
+private fun IconLabel(icon: ImageVector, text: String) {
+    Icon(icon, null, Modifier.padding(end = 8.dp))
+    Text(text)
+}
+
+/** The confirmation every removal asks: a destructive confirm button and a cancel one. */
+@Composable
+private fun ConfirmDialog(title: String, body: String, onConfirm: () -> Unit, onCancel: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onCancel,
+        shape = CARD_SHAPE,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        icon = { Icon(Icons.Rounded.DeleteOutline, null, tint = MaterialTheme.colorScheme.error) },
+        title = { Text(title) },
+        text = { Text(body) },
+        confirmButton = {
+            TextButton(
+                onClick = onConfirm,
+                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+            ) { Text(stringResource(R.string.uninstall_confirm)) }
+        },
+        dismissButton = { TextButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
 /** shim needs the live source's key to start our GRUB with Secure Boot on: offer it, or say what comes next. */
 @Composable
 private fun KeyNote(state: FlowState, busy: Boolean, actions: Actions) {
@@ -145,7 +177,7 @@ private val WELCOME_TEXTS = mapOf(
 @Composable
 fun WelcomeScreen(actions: Actions, isLive: Boolean, loading: Boolean) {
     val texts = WELCOME_TEXTS.getValue(isLive)
-    Page(
+    HeroPage(
         icon = Icons.Rounded.InstallDesktop,
         title = stringResource(texts.title),
         body = stringResource(texts.body),
@@ -178,41 +210,39 @@ fun PartitionsScreen(state: FlowState, busy: Boolean, actions: Actions) {
     ) {
         ErrorNote(state.error)
         val source = state.source!!
-        state.partitions.sortedBy { InstallRules.blockReason(it, source) != null }.forEach { p ->
-            PartitionCard(p, InstallRules.blockReason(p, source), enabled = !busy) { actions.choosePartition(p) }
+        ContentCard {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                state.partitions.sortedBy { InstallRules.blockReason(it, source) != null }.forEach { p ->
+                    PartitionTile(p, InstallRules.blockReason(p, source), enabled = !busy) { actions.choosePartition(p) }
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun PartitionCard(p: Partition, blocked: InstallError?, enabled: Boolean, onClick: () -> Unit) {
+private fun PartitionTile(p: Partition, blocked: InstallError?, enabled: Boolean, onClick: () -> Unit) {
     val context = LocalContext.current
     val usedFraction = (1f - p.free.toFloat() / p.size.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
-    Card(
-        onClick = onClick,
-        enabled = enabled && blocked == null,
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(BLOCKED_ICONS[blocked] ?: Icons.Rounded.Storage, null, Modifier.size(36.dp),
-                tint = MaterialTheme.colorScheme.primary)
-            Column(Modifier.weight(1f).padding(start = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(p.label.ifEmpty { stringResource(R.string.partition_no_label) },
-                        style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                    FsChip("${Texts.fileSystem(context, p.fs)} · ${p.name}")
-                }
-                LinearProgressIndicator(
-                    progress = { usedFraction },
-                    modifier = Modifier.fillMaxWidth().height(8.dp),
-                    strokeCap = StrokeCap.Round,
+    ActionTile(onClick = onClick, enabled = enabled && blocked == null) {
+        IconTile(BLOCKED_ICONS[blocked] ?: Icons.Rounded.Storage, Accent.NEUTRAL.takeIf { blocked != null } ?: Accent.PRIMARY, size = 48.dp)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    p.label.ifEmpty { stringResource(R.string.partition_no_label) },
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f),
                 )
-                Text(stringResource(R.string.partition_free, Texts.bytes(context, p.free), Texts.bytes(context, p.size)),
-                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                PartitionHint(p, blocked)
+                TonalLabel("${Texts.fileSystem(context, p.fs)} · ${p.name}", Accent.SECONDARY)
             }
+            LinearProgressIndicator(
+                progress = { usedFraction },
+                modifier = Modifier.fillMaxWidth().height(8.dp),
+                strokeCap = StrokeCap.Round,
+            )
+            Hint(stringResource(R.string.partition_free, Texts.bytes(context, p.free), Texts.bytes(context, p.size)))
+            PartitionHint(p, blocked)
         }
     }
 }
@@ -221,16 +251,11 @@ private fun PartitionCard(p: Partition, blocked: InstallError?, enabled: Boolean
 private fun PartitionHint(p: Partition, blocked: InstallError?) {
     val hint = blocked?.let { Texts.error(it) } ?: R.string.partition_images_only.takeUnless { p.allowsFolders }
     hint?.let {
-        Text(stringResource(it), style = MaterialTheme.typography.bodyMedium,
-            color = mapOf(true to MaterialTheme.colorScheme.error, false to MaterialTheme.colorScheme.tertiary)
-                .getValue(blocked != null))
-    }
-}
-
-@Composable
-private fun FsChip(text: String) {
-    Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
-        Text(text, Modifier.padding(horizontal = 10.dp, vertical = 4.dp), style = MaterialTheme.typography.labelLarge)
+        Text(
+            stringResource(it),
+            style = MaterialTheme.typography.bodyMedium,
+            color = mapOf(true to MaterialTheme.colorScheme.error, false to MaterialTheme.colorScheme.tertiary).getValue(blocked != null),
+        )
     }
 }
 
@@ -267,22 +292,31 @@ fun FormsScreen(state: FlowState, busy: Boolean, actions: Actions) {
         if (existing.hasSystem) Note(stringResource(R.string.forms_update))
         if (!partition.allowsFolders) Note(stringResource(R.string.partition_images_only))
 
-        SectionTitle(stringResource(R.string.system_section))
-        val systemForms = InstallRules.systemForms(partition)
-        SystemForm.entries.forEach { form ->
-            FormChoice(SYSTEM_ICONS.getValue(form), Texts.system(form), SYSTEM_BODIES.getValue(form),
-                selected = state.system == form, allowed = form in systemForms) { actions.chooseSystem(form) }
+        ContentCard(title = stringResource(R.string.system_section), icon = Icons.Rounded.Android) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                val systemForms = InstallRules.systemForms(partition)
+                SystemForm.entries.forEach { form ->
+                    FormChoice(SYSTEM_ICONS.getValue(form), Texts.system(form), SYSTEM_BODIES.getValue(form),
+                        selected = state.system == form, allowed = form in systemForms) { actions.chooseSystem(form) }
+                }
+            }
         }
 
-        SectionTitle(stringResource(R.string.data_section))
-        val dataForms = InstallRules.dataForms(partition, existing)
-        DataForm.entries.filter { it in dataForms || (it != DataForm.KEEP && !existing.hasData) }.forEach { form ->
-            FormChoice(DATA_ICONS.getValue(form), Texts.data(form), DATA_BODIES.getValue(form),
-                selected = state.data == form, allowed = form in dataForms) { actions.chooseData(form) }
+        ContentCard(title = stringResource(R.string.data_section), icon = Icons.Rounded.Storage) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                val dataForms = InstallRules.dataForms(partition, existing)
+                DataForm.entries.filter { it in dataForms || (it != DataForm.KEEP && !existing.hasData) }.forEach { form ->
+                    FormChoice(DATA_ICONS.getValue(form), Texts.data(form), DATA_BODIES.getValue(form),
+                        selected = state.data == form, allowed = form in dataForms) { actions.chooseData(form) }
+                }
+                if (state.data == DataForm.IMAGE) DataSizeSlider(state, actions)
+            }
         }
-        if (state.data == DataForm.IMAGE) DataSizeSlider(state, actions)
         if (existing.hasSystem) UninstallButton(busy, actions)
-        if (state.isConfirmingUninstall) UninstallDialog(actions)
+        if (state.isConfirmingUninstall) {
+            ConfirmDialog(stringResource(R.string.uninstall_title), stringResource(R.string.uninstall_body),
+                actions.uninstall, actions.cancelUninstall)
+        }
         Gap()
     }
 }
@@ -293,28 +327,7 @@ private fun UninstallButton(busy: Boolean, actions: Actions) {
         onClick = actions.askUninstall,
         enabled = !busy,
         colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-        modifier = Modifier.padding(top = 8.dp),
-    ) {
-        Icon(Icons.Rounded.DeleteOutline, null)
-        Text(stringResource(R.string.uninstall), Modifier.padding(start = 8.dp))
-    }
-}
-
-@Composable
-private fun UninstallDialog(actions: Actions) {
-    AlertDialog(
-        onDismissRequest = actions.cancelUninstall,
-        icon = { Icon(Icons.Rounded.DeleteOutline, null) },
-        title = { Text(stringResource(R.string.uninstall_title)) },
-        text = { Text(stringResource(R.string.uninstall_body)) },
-        confirmButton = {
-            TextButton(
-                onClick = actions.uninstall,
-                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-            ) { Text(stringResource(R.string.uninstall_confirm)) }
-        },
-        dismissButton = { TextButton(onClick = actions.cancelUninstall) { Text(stringResource(R.string.cancel)) } },
-    )
+    ) { IconLabel(Icons.Rounded.DeleteOutline, stringResource(R.string.uninstall)) }
 }
 
 @Composable
@@ -328,8 +341,12 @@ private fun DataSizeSlider(state: FlowState, actions: Actions) {
     val context = LocalContext.current
     val minGib = InstallRules.MIN_DATA / InstallRules.GIB
     val maxGib = (state.maxDataSize() / InstallRules.GIB).coerceAtLeast(minGib)
-    Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
-        Text(stringResource(R.string.data_size, Texts.bytes(context, state.dataSize)), style = MaterialTheme.typography.titleSmall)
+    Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
+        Text(
+            stringResource(R.string.data_size, Texts.bytes(context, state.dataSize)),
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+        )
         if (maxGib > minGib) {
             Slider(
                 value = (state.dataSize / InstallRules.GIB).toFloat(),
@@ -343,6 +360,17 @@ private fun DataSizeSlider(state: FlowState, actions: Actions) {
 
 // ---- summary -------------------------------------------------------------------------------
 
+/** Label and value rows in one card, a divider between them. */
+@Composable
+private fun RowsCard(rows: List<Pair<String, String>>) {
+    ContentCard {
+        rows.forEachIndexed { index, (label, value) ->
+            if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            SummaryRow(label, value)
+        }
+    }
+}
+
 @Composable
 fun SummaryScreen(state: FlowState, busy: Boolean, actions: Actions) {
     val context = LocalContext.current
@@ -352,6 +380,14 @@ fun SummaryScreen(state: FlowState, busy: Boolean, actions: Actions) {
     val buttons = mapOf(true to R.string.update, false to R.string.install)
     val dataText = stringResource(Texts.data(state.data)) +
         (" · " + Texts.bytes(context, state.dataSize)).takeIf { state.data == DataForm.IMAGE }.orEmpty()
+    val rows = listOf(
+        stringResource(R.string.summary_partition) to
+            "${p.label.ifEmpty { stringResource(R.string.partition_no_label) }} (${p.name}, ${Texts.fileSystem(context, p.fs)})",
+        stringResource(R.string.summary_folder) to state.folder,
+        stringResource(R.string.summary_system) to stringResource(Texts.system(state.system)),
+        stringResource(R.string.summary_data) to dataText,
+        stringResource(R.string.summary_space) to Texts.bytes(context, check.need),
+    )
     Page(
         icon = Icons.Rounded.TaskAlt,
         title = stringResource(titles.getValue(check.isUpdate)),
@@ -362,20 +398,7 @@ fun SummaryScreen(state: FlowState, busy: Boolean, actions: Actions) {
             MainButton(stringResource(buttons.getValue(check.isUpdate)), busy, onClick = actions.install)
         },
     ) {
-        Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
-            Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
-                SummaryRow(stringResource(R.string.summary_partition),
-                    "${p.label.ifEmpty { stringResource(R.string.partition_no_label) }} (${p.name}, ${Texts.fileSystem(context, p.fs)})")
-                HorizontalDivider()
-                SummaryRow(stringResource(R.string.summary_folder), state.folder)
-                HorizontalDivider()
-                SummaryRow(stringResource(R.string.summary_system), stringResource(Texts.system(state.system)))
-                HorizontalDivider()
-                SummaryRow(stringResource(R.string.summary_data), dataText)
-                HorizontalDivider()
-                SummaryRow(stringResource(R.string.summary_space), Texts.bytes(context, check.need))
-            }
-        }
+        RowsCard(rows)
         Note(stringResource(R.string.summary_keep_files))
         Note(stringResource(R.string.summary_boot))
         if (!check.isUefi) Note(stringResource(R.string.summary_bios))
@@ -404,22 +427,34 @@ private val TASK_BODIES = mapOf(
     Task.REMOVE_PATCH to R.string.package_progress_body,
 )
 
+/** What is being done, its percent and a bar, in one card. */
 @Composable
-fun InstallingScreen(state: FlowState, actions: Actions) {
-    if (state.task == Task.DOWNLOAD) return DownloadingScreen(state, actions)
-    Page(icon = Icons.Rounded.Downloading, title = stringResource(TASK_TITLES.getValue(state.task)),
-        body = stringResource(TASK_BODIES.getValue(state.task))) {
-        Column(Modifier.fillMaxWidth().padding(top = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+private fun ProgressCard(label: String, percent: Int, fraction: Float, detail: String? = null) {
+    ContentCard {
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(Texts.step(state.step)), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                Text("${state.percent}%", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                Text(label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                Text("$percent%", style = MaterialTheme.typography.headlineSmall.tabular(), color = MaterialTheme.colorScheme.primary)
             }
             LinearProgressIndicator(
-                progress = { state.percent / 100f },
+                progress = { fraction },
                 modifier = Modifier.fillMaxWidth().height(12.dp),
                 strokeCap = StrokeCap.Round,
             )
+            detail?.let { Hint(it) }
         }
+    }
+}
+
+@Composable
+fun InstallingScreen(state: FlowState, actions: Actions) {
+    if (state.task == Task.DOWNLOAD) return DownloadingScreen(state, actions)
+    Page(
+        icon = Icons.Rounded.Downloading,
+        title = stringResource(TASK_TITLES.getValue(state.task)),
+        body = stringResource(TASK_BODIES.getValue(state.task)),
+    ) {
+        ProgressCard(stringResource(Texts.step(state.step)), state.percent, state.percent / 100f)
     }
 }
 
@@ -434,19 +469,12 @@ private fun DownloadingScreen(state: FlowState, actions: Actions) {
         body = stringResource(R.string.downloading_body),
         actions = { OutlinedButton(onClick = actions.cancelDownload) { Text(stringResource(R.string.cancel)) } },
     ) {
-        Column(Modifier.fillMaxWidth().padding(top = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(Texts.downloadPhase(progress?.phase ?: DownloadPhase.CONNECTING)),
-                    style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                Text("${state.percent}%", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-            }
-            LinearProgressIndicator(
-                progress = { progress?.fraction ?: 0f },
-                modifier = Modifier.fillMaxWidth().height(12.dp),
-                strokeCap = StrokeCap.Round,
-            )
-            progress?.let { Hint(Texts.downloadDetails(context, it)) }
-        }
+        ProgressCard(
+            stringResource(Texts.downloadPhase(progress?.phase ?: DownloadPhase.CONNECTING)),
+            state.percent,
+            progress?.fraction ?: 0f,
+            progress?.let { Texts.downloadDetails(context, it) },
+        )
     }
 }
 
@@ -466,7 +494,7 @@ private val KEY_TASKS = setOf(Task.INSTALL, Task.UPDATE)
 @Composable
 fun DoneScreen(state: FlowState, busy: Boolean, actions: Actions) {
     val (title, body) = FINISHED_TEXTS.getValue(state.task)
-    Page(
+    HeroPage(
         icon = Icons.Rounded.CheckCircle,
         title = stringResource(title),
         body = stringResource(body),
@@ -491,41 +519,56 @@ fun UpdateHomeScreen(state: FlowState, busy: Boolean, actions: Actions) {
         icon = Icons.Rounded.SystemUpdate,
         title = stringResource(R.string.updates_name),
         body = stringResource(R.string.installed_system, installedSystem(state)),
-        actions = { if (busy) BusyIndicator() },
     ) {
         ErrorNote(state.error)
-        Button(onClick = actions.checkForUpdates, enabled = !busy) {
-            Icon(Icons.Rounded.CloudDownload, null)
-            Text(stringResource(R.string.check_for_updates), Modifier.padding(start = 8.dp))
-        }
-        state.offer?.let { OfferList(it, busy, actions) }
-
-        SectionTitle(stringResource(R.string.updates_file_section))
-        Hint(stringResource(R.string.updates_file_body))
-        OutlinedButton(onClick = actions.pickPackage, enabled = !busy) {
-            Icon(Icons.Rounded.FileOpen, null)
-            Text(stringResource(R.string.updates_file_choose), Modifier.padding(start = 8.dp))
+        ContentCard(title = stringResource(R.string.updates_online_title), icon = Icons.Rounded.CloudDownload,
+            actions = { if (busy) BusyIndicator() }) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                state.offer?.let { OfferList(it, busy, actions) }
+                Button(onClick = actions.checkForUpdates, enabled = !busy) {
+                    IconLabel(Icons.Rounded.CloudDownload, stringResource(R.string.check_for_updates))
+                }
+            }
         }
 
-        SectionTitle(stringResource(R.string.patches_section))
-        state.patches.forEach { PatchCard(it, busy, actions) }
-        if (state.patches.isEmpty()) Hint(stringResource(R.string.patches_none))
-        OutlinedButton(onClick = actions.pickPackage, enabled = !busy) { Text(stringResource(R.string.patch_apply)) }
-
-        SectionTitle(stringResource(R.string.usb_section))
-        Hint(stringResource(R.string.update_body))
-        OutlinedButton(onClick = actions.findUpdate, enabled = !busy) {
-            Icon(Icons.Rounded.Usb, null)
-            Text(stringResource(R.string.update_search), Modifier.padding(start = 8.dp))
+        ContentCard(title = stringResource(R.string.updates_file_section), icon = Icons.Rounded.FileOpen, accent = Accent.SECONDARY) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Hint(stringResource(R.string.updates_file_body))
+                OutlinedButton(onClick = actions.pickPackage, enabled = !busy) {
+                    IconLabel(Icons.Rounded.FileOpen, stringResource(R.string.updates_file_choose))
+                }
+            }
         }
 
-        SectionTitle(stringResource(R.string.boot_menu_title))
-        Hint(stringResource(R.string.boot_menu_hint))
-        OutlinedButton(onClick = actions.openBootMenu, enabled = !busy) {
-            Icon(Icons.Rounded.PowerSettingsNew, null)
-            Text(stringResource(R.string.boot_menu_open), Modifier.padding(start = 8.dp))
+        ContentCard(title = stringResource(R.string.patches_section), icon = Icons.Rounded.Build, accent = Accent.TERTIARY) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                state.patches.forEach { PatchTile(it, busy, actions) }
+                if (state.patches.isEmpty()) Hint(stringResource(R.string.patches_none))
+                OutlinedButton(onClick = actions.pickPackage, enabled = !busy) { Text(stringResource(R.string.patch_apply)) }
+            }
         }
-        state.patchToRemove?.let { RemovePatchDialog(it, actions) }
+
+        ContentCard(title = stringResource(R.string.usb_section), icon = Icons.Rounded.Usb, accent = Accent.SECONDARY) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Hint(stringResource(R.string.update_body))
+                OutlinedButton(onClick = actions.findUpdate, enabled = !busy) {
+                    IconLabel(Icons.Rounded.Usb, stringResource(R.string.update_search))
+                }
+            }
+        }
+
+        ContentCard(title = stringResource(R.string.boot_menu_title), icon = Icons.Rounded.PowerSettingsNew, accent = Accent.NEUTRAL) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Hint(stringResource(R.string.boot_menu_hint))
+                FilledTonalButton(onClick = actions.openBootMenu, enabled = !busy) {
+                    IconLabel(Icons.Rounded.PowerSettingsNew, stringResource(R.string.boot_menu_open))
+                }
+            }
+        }
+        state.patchToRemove?.let {
+            ConfirmDialog(stringResource(R.string.patch_remove_title, it.name), stringResource(R.string.patch_remove_body),
+                actions.removePatch, actions.cancelRemovePatch)
+        }
         Gap()
     }
 }
@@ -536,78 +579,44 @@ private fun OfferList(offer: Offer, busy: Boolean, actions: Actions) {
     val context = LocalContext.current
     if (offer.isEmpty) Note(stringResource(R.string.up_to_date))
     offer.update?.let {
-        OfferCard(Icons.Rounded.SystemUpdate, stringResource(R.string.offer_update_title), null,
+        OfferTile(Icons.Rounded.SystemUpdate, stringResource(R.string.offer_update_title), null,
             stringResource(R.string.offer_details, it.version, Texts.bytes(context, it.size)), busy) { actions.download(it) }
     }
     offer.patches.forEach {
-        OfferCard(Icons.Rounded.Build, it.name, it.description.ifEmpty { null },
+        OfferTile(Icons.Rounded.Build, it.name, it.description.ifEmpty { null },
             stringResource(R.string.offer_details, it.version, Texts.bytes(context, it.size)), busy) { actions.download(it) }
     }
 }
 
 @Composable
-private fun OfferCard(icon: ImageVector, title: String, body: String?, details: String, busy: Boolean, onDownload: () -> Unit) {
-    Card(
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, null, Modifier.size(28.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
-            Column(Modifier.weight(1f).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(title, style = MaterialTheme.typography.titleMedium)
-                body?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
-                Text(details, style = MaterialTheme.typography.bodySmall)
-            }
-            Button(onClick = onDownload, enabled = !busy) { Text(stringResource(R.string.offer_download)) }
+private fun OfferTile(icon: ImageVector, title: String, body: String?, details: String, busy: Boolean, onDownload: () -> Unit) {
+    ActionTile(isSelected = true) {
+        IconTile(icon, Accent.PRIMARY, size = 44.dp)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            body?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+            Text(details, style = MaterialTheme.typography.bodySmall)
         }
+        Button(onClick = onDownload, enabled = !busy) { Text(stringResource(R.string.offer_download)) }
     }
 }
 
 @Composable
-private fun Hint(text: String) {
-    Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-}
-
-@Composable
-private fun PatchCard(patch: Patch, busy: Boolean, actions: Actions) {
-    Card(
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Rounded.Build, null, Modifier.size(28.dp), tint = MaterialTheme.colorScheme.primary)
-            Column(Modifier.weight(1f).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(patch.name, style = MaterialTheme.typography.titleMedium)
-                if (patch.description.isNotEmpty()) Hint(patch.description)
-                Text(stringResource(R.string.patch_version, patch.version), style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            TextButton(
-                onClick = { actions.askRemovePatch(patch) },
-                enabled = !busy,
-                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-            ) { Text(stringResource(R.string.uninstall_confirm)) }
+private fun PatchTile(patch: Patch, busy: Boolean, actions: Actions) {
+    ActionTile {
+        IconTile(Icons.Rounded.Build, Accent.TERTIARY, size = 44.dp)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(patch.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            if (patch.description.isNotEmpty()) Hint(patch.description)
+            Text(stringResource(R.string.patch_version, patch.version), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        TextButton(
+            onClick = { actions.askRemovePatch(patch) },
+            enabled = !busy,
+            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+        ) { Text(stringResource(R.string.uninstall_confirm)) }
     }
-}
-
-@Composable
-private fun RemovePatchDialog(patch: Patch, actions: Actions) {
-    AlertDialog(
-        onDismissRequest = actions.cancelRemovePatch,
-        icon = { Icon(Icons.Rounded.DeleteOutline, null) },
-        title = { Text(stringResource(R.string.patch_remove_title, patch.name)) },
-        text = { Text(stringResource(R.string.patch_remove_body)) },
-        confirmButton = {
-            TextButton(
-                onClick = actions.removePatch,
-                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-            ) { Text(stringResource(R.string.uninstall_confirm)) }
-        },
-        dismissButton = { TextButton(onClick = actions.cancelRemovePatch) { Text(stringResource(R.string.cancel)) } },
-    )
 }
 
 private val PACKAGE_TITLES = mapOf(
@@ -646,6 +655,7 @@ fun PackageScreen(state: FlowState, busy: Boolean, actions: Actions) {
     val blocked = info.blockedBy()
     val rows = PACKAGE_ROWS.getValue(info.type)(LocalContext.current, info, installedSystem(state))
         .filter { it.second.isNotEmpty() }
+        .map { stringResource(it.first) to it.second }
     Page(
         icon = Icons.Rounded.SystemUpdate,
         title = stringResource(PACKAGE_TITLES.getValue(info.type)),
@@ -656,21 +666,9 @@ fun PackageScreen(state: FlowState, busy: Boolean, actions: Actions) {
                 ?.let { MainButton(stringResource(it), busy, onClick = actions.applyPackage) }
         },
     ) {
-        if (rows.isNotEmpty()) PackageCard(rows)
+        if (rows.isNotEmpty()) RowsCard(rows)
         ErrorNote(blocked)
         if (blocked == null) PACKAGE_NOTES[info.type]?.let { Note(stringResource(it)) }
-    }
-}
-
-@Composable
-private fun PackageCard(rows: List<Pair<Int, String>>) {
-    Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
-        Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
-            rows.forEachIndexed { index, (label, value) ->
-                if (index > 0) HorizontalDivider()
-                SummaryRow(stringResource(label), value)
-            }
-        }
     }
 }
 
@@ -687,13 +685,10 @@ fun UpdateFoundScreen(state: FlowState, busy: Boolean, actions: Actions) {
             if (!update.isNewer) MainButton(stringResource(R.string.update_search_again), busy, onClick = actions.findUpdate)
         },
     ) {
-        Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
-            Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
-                SummaryRow(stringResource(R.string.update_installed_label), update.currentVersion)
-                HorizontalDivider()
-                SummaryRow(stringResource(R.string.update_new_label), update.version)
-            }
-        }
+        RowsCard(listOf(
+            stringResource(R.string.update_installed_label) to update.currentVersion,
+            stringResource(R.string.update_new_label) to update.version,
+        ))
         Note(stringResource(R.string.update_keeps_data).takeIf { update.isNewer } ?: stringResource(R.string.update_not_newer),
             isError = !update.isNewer)
     }
@@ -706,16 +701,19 @@ private val BOOT_TIMEOUTS = listOf(3, 5, 10, 30)
 
 private val ENTRY_ICONS = mapOf(true to Icons.Rounded.Android, false to Icons.Rounded.Computer)
 
-/** The lines under an entry's title, each shown when its test holds. */
-private val ENTRY_STATES: List<Pair<(BootEntry) -> Boolean, Int>> = listOf(
-    BootEntry::isRunning to R.string.boot_entry_running,
-    BootEntry::isDefault to R.string.boot_entry_default,
-    BootEntry::isHidden to R.string.boot_entry_hidden,
-    { e: BootEntry -> e.isInstall && !e.isFound } to R.string.boot_entry_missing,
-    { e: BootEntry -> !e.isInMenu } to R.string.boot_entry_not_in_menu,
+/** The pills next to an entry's title, each shown when its test holds. */
+private val ENTRY_STATES: List<Triple<(BootEntry) -> Boolean, Int, Accent>> = listOf(
+    Triple(BootEntry::isRunning, R.string.boot_chip_running, Accent.SECONDARY),
+    Triple(BootEntry::isDefault, R.string.boot_chip_default, Accent.PRIMARY),
+    Triple(BootEntry::isHidden, R.string.boot_chip_hidden, Accent.NEUTRAL),
+    Triple({ e: BootEntry -> e.isInstall && !e.isFound }, R.string.boot_chip_missing, Accent.ERROR),
+    Triple({ e: BootEntry -> !e.isInMenu }, R.string.boot_chip_not_in_menu, Accent.ERROR),
 )
 
-private val HIDE_BUTTONS = mapOf(true to R.string.boot_show, false to R.string.boot_hide)
+private val HIDE_BUTTONS = mapOf(
+    true to (Icons.Rounded.Visibility to R.string.boot_show),
+    false to (Icons.Rounded.VisibilityOff to R.string.boot_hide),
+)
 
 /** A folder found on a disk is deleted; an entry whose folder is gone only leaves the menu. */
 private val REMOVE_TEXTS = mapOf(
@@ -736,7 +734,11 @@ fun BootMenuScreen(state: FlowState, busy: Boolean, actions: Actions) {
     ) {
         ErrorNote(state.error)
         state.bootMenu?.let { BootMenuContent(it, busy, actions) }
-        state.installToRemove?.let { RemoveInstallDialog(it, actions) }
+        state.installToRemove?.let {
+            val (title, body) = REMOVE_TEXTS.getValue(it.isFound)
+            ConfirmDialog(stringResource(title), stringResource(body, it.folder, it.partition),
+                actions.removeInstall, actions.cancelRemoveInstall)
+        }
         Gap()
     }
 }
@@ -744,43 +746,42 @@ fun BootMenuScreen(state: FlowState, busy: Boolean, actions: Actions) {
 @Composable
 private fun BootMenuContent(menu: BootMenu, busy: Boolean, actions: Actions) {
     if (menu.menus == 0) Note(stringResource(R.string.error_no_menu))
-    if (menu.menus > 0) BootTimeoutChoices(menu.timeout, busy, actions)
-    SectionTitle(stringResource(R.string.boot_entries_section))
-    menu.entries.forEach { BootEntryCard(it, busy, actions) }
-}
-
-@Composable
-private fun BootTimeoutChoices(current: Int, busy: Boolean, actions: Actions) {
-    SectionTitle(stringResource(R.string.boot_timeout_section))
-    Hint(stringResource(R.string.boot_timeout_body))
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        BOOT_TIMEOUTS.forEach { seconds ->
-            FilterChip(
-                selected = current == seconds,
-                onClick = { actions.chooseBootTimeout(seconds) },
-                enabled = !busy,
-                label = { Text(stringResource(R.string.boot_timeout_seconds, seconds)) },
-            )
+    if (menu.menus > 0) BootTimeoutCard(menu.timeout, busy, actions)
+    ContentCard(title = stringResource(R.string.boot_entries_section), icon = Icons.Rounded.Computer, accent = Accent.SECONDARY) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            menu.entries.forEach { BootEntryTile(it, busy, actions) }
         }
     }
 }
 
 @Composable
-private fun BootEntryCard(entry: BootEntry, busy: Boolean, actions: Actions) {
-    Card(
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-        modifier = Modifier.fillMaxWidth(),
+private fun BootTimeoutCard(current: Int, busy: Boolean, actions: Actions) {
+    ContentCard(
+        title = stringResource(R.string.boot_timeout_section),
+        subtitle = stringResource(R.string.boot_timeout_body),
+        icon = Icons.Rounded.Timer,
     ) {
-        Column(Modifier.padding(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(ENTRY_ICONS.getValue(entry.isInstall), null, Modifier.size(28.dp), tint = MaterialTheme.colorScheme.primary)
-                Column(Modifier.weight(1f).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(entry.title, style = MaterialTheme.typography.titleMedium)
-                    if (entry.isFound) Hint(stringResource(R.string.boot_entry_place, entry.folder, entry.partition))
-                    ENTRY_STATES.filter { it.first(entry) }.forEach { Hint(stringResource(it.second)) }
-                }
+        SegmentedChoice(
+            labels = BOOT_TIMEOUTS.map { stringResource(R.string.boot_timeout_seconds, it) },
+            selectedIndex = BOOT_TIMEOUTS.indexOf(current),
+            enabled = !busy,
+        ) { actions.chooseBootTimeout(BOOT_TIMEOUTS[it]) }
+    }
+}
+
+/** One system of the menu: its kind, name, state pills and where it lives, then what can be done with it. */
+@Composable
+private fun BootEntryTile(entry: BootEntry, busy: Boolean, actions: Actions) {
+    val accent = Accent.ERROR.takeIf { entry.isInstall && !entry.isFound }
+        ?: Accent.PRIMARY.takeIf { entry.isInstall } ?: Accent.NEUTRAL
+    ActionTile(isSelected = entry.isDefault) {
+        IconTile(ENTRY_ICONS.getValue(entry.isInstall), accent, size = 48.dp)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(entry.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                ENTRY_STATES.filter { it.first(entry) }.forEach { TonalLabel(stringResource(it.second), it.third) }
             }
+            if (entry.isFound) Hint(stringResource(R.string.boot_entry_place, entry.folder, entry.partition))
             BootEntryButtons(entry, busy, actions)
         }
     }
@@ -788,15 +789,17 @@ private fun BootEntryCard(entry: BootEntry, busy: Boolean, actions: Actions) {
 
 @Composable
 private fun BootEntryButtons(entry: BootEntry, busy: Boolean, actions: Actions) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+    if (!entry.canBeDefault && !entry.canBeHidden && !entry.isRemovable) return
+    Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         if (entry.canBeDefault) {
-            TextButton(onClick = { actions.chooseBootDefault(entry) }, enabled = !busy) {
-                Text(stringResource(R.string.boot_make_default))
+            FilledTonalButton(onClick = { actions.chooseBootDefault(entry) }, enabled = !busy) {
+                IconLabel(Icons.Rounded.Star, stringResource(R.string.boot_make_default))
             }
         }
         if (entry.canBeHidden) {
+            val (icon, text) = HIDE_BUTTONS.getValue(entry.isHidden)
             TextButton(onClick = { actions.hideBootEntry(entry, !entry.isHidden) }, enabled = !busy) {
-                Text(stringResource(HIDE_BUTTONS.getValue(entry.isHidden)))
+                IconLabel(icon, stringResource(text))
             }
         }
         if (entry.isRemovable) {
@@ -804,35 +807,18 @@ private fun BootEntryButtons(entry: BootEntry, busy: Boolean, actions: Actions) 
                 onClick = { actions.askRemoveInstall(entry) },
                 enabled = !busy,
                 colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-            ) { Text(stringResource(R.string.uninstall_confirm)) }
+            ) { IconLabel(Icons.Rounded.DeleteOutline, stringResource(R.string.uninstall_confirm)) }
         }
     }
 }
 
 @Composable
-private fun RemoveInstallDialog(entry: BootEntry, actions: Actions) {
-    val (title, body) = REMOVE_TEXTS.getValue(entry.isFound)
-    AlertDialog(
-        onDismissRequest = actions.cancelRemoveInstall,
-        icon = { Icon(Icons.Rounded.DeleteOutline, null) },
-        title = { Text(stringResource(title)) },
-        text = { Text(stringResource(body, entry.folder, entry.partition)) },
-        confirmButton = {
-            TextButton(
-                onClick = actions.removeInstall,
-                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-            ) { Text(stringResource(R.string.uninstall_confirm)) }
-        },
-        dismissButton = { TextButton(onClick = actions.cancelRemoveInstall) { Text(stringResource(R.string.cancel)) } },
-    )
-}
-
-@Composable
 fun FailedScreen(state: FlowState, actions: Actions) {
-    Page(
+    HeroPage(
         icon = Icons.Rounded.ErrorOutline,
         title = stringResource(R.string.failed_title),
         body = stringResource(Texts.error(state.error ?: InstallError.UNKNOWN)),
+        accent = Accent.ERROR,
         actions = { Button(onClick = actions.start) { Text(stringResource(R.string.failed_retry)) } },
     )
 }
