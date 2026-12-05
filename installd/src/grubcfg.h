@@ -44,11 +44,35 @@ struct menu_params {
 #define MENU_KEY_MAX 32
 #define DEFAULT_TIMEOUT 5
 
+#define TWEAK_TITLE_MAX 96
+#define TWEAK_PARAMS_MAX 160
+
+/* What the person changed in one entry: its menu title, extra kernel arguments, or (a copy) the install
+ * entry it is a copy of. Empty fields leave the entry as the install wrote it. */
+struct entry_tweak {
+	char key[MENU_KEY_MAX];
+	char title[TWEAK_TITLE_MAX];
+	char params[TWEAK_PARAMS_MAX];
+	char base[MENU_KEY_MAX]; /* lineage-<id> of the install a copy starts from; empty on a plain tweak */
+};
+
 /* What the person chose for the menu (boot-menu.conf, menus.h). */
 struct menu_choice {
 	const char *default_key; /* a whole menu id; it wins over menu_params.default_id */
 	int timeout;             /* seconds */
+	int is_hidden;           /* timeout_style=hidden: the menu shows only on Esc or Shift */
+	int is_remembered;       /* the entry started last is the default of the next start */
+	const char *menu_dir;    /* where the menu keeps grubenv (EFI/LineageOS or pc-grub); NULL: not remembered */
 };
+
+/* Titles and kernel arguments the person types go into grub.cfg: printable only, nothing GRUB would parse. */
+int is_valid_entry_title(const char *text);
+int is_valid_entry_params(const char *text);
+/* The first entry block of text with the tweak applied (title, arguments after the kernel path), and with
+ * remember the lines that save its id as the next default. as_key replaces its id (a copy); keep_rest copies what
+ * follows the first block (a submenu) as it is, else it is left out. Each returns 0, or -1 when cap is too small. */
+int build_tweaked_entry(char *out, size_t cap, const char *text, const struct entry_tweak *t, const char *as_key,
+			int is_remembered, int keep_rest);
 
 void build_install_key(char *out, size_t cap, const char *id);
 void build_other_key(char *out, size_t cap, const struct other_system *o);

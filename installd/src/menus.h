@@ -10,6 +10,8 @@
 
 #define MAX_HIDDEN 32
 #define MAX_TIMEOUT 300
+#define MAX_TWEAKS 24
+#define MAX_ORDER 128
 
 /* What the person chose on the boot menu screen. Each menu directory keeps it in boot-menu.conf and
  * grub.cfg is rebuilt from it every time, so installs, updates and removals never undo it. */
@@ -18,6 +20,12 @@ struct menu_settings {
 	char default_key[MENU_KEY_MAX]; /* empty: the install written last */
 	char hidden[MAX_HIDDEN][MENU_KEY_MAX];
 	int hidden_count;
+	int is_hidden_menu;   /* the menu shows only on Esc or Shift; the timeout still counts */
+	int is_remembered;    /* the last entry started is the default of the next start */
+	struct entry_tweak tweaks[MAX_TWEAKS]; /* renamed entries, extra kernel arguments, copies */
+	int tweak_count;
+	char order[MAX_ORDER][MENU_KEY_MAX]; /* the menu order the person chose; entries not listed follow, as before */
+	int order_count;
 };
 
 /* An install's entry as its file in entries/ holds it. */
@@ -25,6 +33,7 @@ struct menu_install {
 	char id[64];
 	char title[96];
 	char folder[128];
+	char cmdline[400]; /* the kernel arguments of its first entry, as the install wrote them */
 };
 
 int save_menu_entry(const char *dir, const char *id, const char *entry);
@@ -43,6 +52,20 @@ int is_hidden_entry(const struct menu_settings *s, const char *key);
 /* Hiding the default entry drops the choice; choosing a hidden entry shows it again. */
 void apply_hidden_entry(struct menu_settings *s, const char *key, int hidden);
 void apply_default_entry(struct menu_settings *s, const char *key);
+/* Where an entry sits in the chosen order (an entry without a place comes after those with one). */
+int find_order_index(const struct menu_settings *s, const char *key);
+/* keys: every entry in its current order; key moves to position to (clamped) and the whole list is kept. */
+void apply_entry_move(struct menu_settings *s, const char *const *keys, int count, const char *key, int to);
+/* The tweak of an entry (NULL without one). */
+const struct entry_tweak *find_entry_tweak(const struct menu_settings *s, const char *key);
+/* Sets what is not NULL (empty clears it); a tweak left empty goes away. -1 when the table is full. */
+int apply_entry_tweak(struct menu_settings *s, const char *key, const char *title, const char *params);
+/* A copy of the install entry base: the key it gets (copy-N) is written to key. -1 when the table is full. */
+int apply_entry_copy(struct menu_settings *s, const char *base, const char *title, const char *params, char *key,
+		     size_t cap);
+/* The copy goes away with its tweak, its hidden mark and the default choice. */
+void drop_entry_copy(struct menu_settings *s, const char *key);
+int is_entry_copy(const struct menu_settings *s, const char *key);
 /* The entries in entries/, in menu order. */
 int list_menu_installs(const char *dir, struct menu_install *out, int max);
 /* The id grub.cfg starts by default (set default=), empty without one. */

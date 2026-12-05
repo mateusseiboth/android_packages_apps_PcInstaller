@@ -166,8 +166,22 @@ int build_menu(char *out, size_t cap, const struct menu_params *m)
 {
 	char key[MENU_KEY_MAX + 64];
 	build_install_key(key, sizeof key, m->default_id);
-	struct menu_choice c = { key, DEFAULT_TIMEOUT };
+	struct menu_choice c = { .default_key = key, .timeout = DEFAULT_TIMEOUT };
 	return build_chosen_menu(out, cap, m, &c);
+}
+
+/* The last entry started is saved in grubenv next to grub.cfg. root is the partition holding the menu here. */
+static void put_remembered_default(struct writer *w, const struct menu_choice *c)
+{
+	char text[512];
+	if (!c->is_remembered || !c->menu_dir)
+		return;
+	snprintf(text, sizeof text,
+		 "set menu_env=\"($root)/%s/grubenv\"\n"
+		 "if [ -f \"${menu_env}\" ]; then load_env -f \"${menu_env}\" saved_entry; fi\n"
+		 "if [ -n \"${saved_entry}\" ]; then set default=\"${saved_entry}\"; fi\n",
+		 c->menu_dir);
+	put(w, text);
 }
 
 int build_chosen_menu(char *out, size_t cap, const struct menu_params *m, const struct menu_choice *c)
@@ -176,8 +190,11 @@ int build_chosen_menu(char *out, size_t cap, const struct menu_params *m, const 
 	char header[256];
 	snprintf(header, sizeof header,
 		 "# Written by pc-installd; rebuilt on every install, update or removal.\n"
-		 "set timeout=%d\nset default=%s\n\n", c->timeout, c->default_key);
+		 "set timeout=%d\n%sset default=%s\n", c->timeout, c->is_hidden ? "set timeout_style=hidden\n" : "",
+		 c->default_key);
 	put(&w, header);
+	put_remembered_default(&w, c);
+	put(&w, "\n");
 	for (int i = 0; i < m->count; i++) {
 		put(&w, m->entries[i]);
 		put(&w, "\n");
@@ -185,5 +202,96 @@ int build_chosen_menu(char *out, size_t cap, const struct menu_params *m, const 
 	put(&w, m->others);
 	if (m->is_efi)
 		put(&w, "menuentry \"UEFI firmware settings\" {\n    fwsetup\n}\n");
+	return finish(&w);
+}
+
+/* ---- what the person typed ------------------------------------------------------------ */
+
+/* Printable ASCII (UTF-8 for titles), and none of what GRUB's parser or grub.cfg's quoting reads. */
+static int is_safe_text(const char *text, size_t max, int is_utf8)
+{
+	size_t n = strlen(text);
+	for (const char *c = text; *c; c++) {
+		unsigned char b = (unsigned char)*c;
+		int is_plain = b >= 0x20 && b < 0x7f ? !strchr("\"'\\$`{}();|&<>#", *c) : is_utf8 && b >= 0x80;
+		if (!is_plain)
+			return 0;
+	}
+	return n < max;
+}
+
+int is_valid_entry_title(const char *text) { return *text && is_safe_text(text, TWEAK_TITLE_MAX, 1); }
+
+int is_valid_entry_params(const char *text) { return is_safe_text(text, TWEAK_PARAMS_MAX, 0); }
+
+/* ---- tweaking an entry ---------------------------------------------------------------- */
+
+static void put_n(struct writer *w, const char *text, size_t n)
+{
+	char part[2048];
+	snprintf(part, sizeof part, "%.*s", (int)n, text);
+	put(w, part);
+}
+
+static int is_kernel_line(const char *line) { return !strncmp(line + strspn(line, " \t"), "linux ", 6); }
+
+/* menuentry "title" [--id key] {: the title and the id come from the tweak, the rest stays. */
+static const char *put_header(struct writer *w, const char *text, const struct entry_tweak *t, const char *as_key)
+{
+	const char *open = strchr(text, '"'), *close = open ? strchr(open + 1, '"') : NULL;
+	const char *end = strchr(text, '\n'), *id = close ? strstr(close, " --id ") : NULL;
+	char head[MENU_KEY_MAX + 16];
+	if (!close || !end || close > end)
+		return NULL;
+	put_n(w, text, (size_t)(open - text) + 1);
+	if (t->title[0])
+		put(w, t->title);
+	else
+		put_n(w, open + 1, (size_t)(close - open - 1));
+	put(w, "\"");
+	if (id && id < end && as_key) {
+		put_n(w, close + 1, (size_t)(id - close - 1));
+		snprintf(head, sizeof head, " --id %s {", as_key);
+		put(w, head);
+	} else
+		put_n(w, close + 1, (size_t)(end - close - 1));
+	put(w, "\n");
+	return end + 1;
+}
+
+static void read_entry_id(const char *text, char *out, size_t cap)
+{
+	const char *id = strstr(text, " --id "), *end = strchr(text, '\n');
+	out[0] = 0;
+	if (id && end && id < end)
+		snprintf(out, cap, "%.*s", (int)strcspn(id + 6, " \n"), id + 6);
+}
+
+int build_tweaked_entry(char *out, size_t cap, const char *text, const struct entry_tweak *t, const char *as_key,
+			int is_remembered, int keep_rest)
+{
+	struct writer w = { out, cap, 0, 0 };
+	char key[MENU_KEY_MAX + 8], lines[256];
+	const char *p = strncmp(text, "menuentry \"", 11) ? NULL : put_header(&w, text, t, as_key);
+	if (!p) {
+		put(&w, text);
+		return finish(&w);
+	}
+	read_entry_id(text, key, sizeof key);
+	snprintf(lines, sizeof lines, "    set saved_entry=%s\n    save_env -f \"${menu_env}\" saved_entry\n",
+		 as_key ? as_key : key);
+	if (is_remembered && (as_key || *key))
+		put(&w, lines);
+	while (*p && strncmp(p, "}\n", 2)) {
+		size_t n = strcspn(p, "\n");
+		put_n(&w, p, n);
+		if (is_kernel_line(p) && t->params[0])
+			put(&w, " "), put(&w, t->params);
+		put(&w, "\n");
+		p += n + (p[n] != 0);
+	}
+	put(&w, "}\n");
+	if (keep_rest && *p)
+		put(&w, p + 2);
 	return finish(&w);
 }

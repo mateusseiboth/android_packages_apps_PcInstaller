@@ -2,6 +2,22 @@ package org.lineageos.pcinstaller.ui
 
 import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -107,6 +123,12 @@ class Actions(
     val chooseBootDefault: (BootEntry) -> Unit,
     val chooseBootTimeout: (Int) -> Unit,
     val hideBootEntry: (BootEntry, Boolean) -> Unit,
+    val setBootMenuHidden: (Boolean) -> Unit,
+    val setBootRemember: (Boolean) -> Unit,
+    val setBootEntry: (BootEntry, String, String) -> Unit,
+    val addBootCopy: (BootEntry, String, String) -> Unit,
+    val removeBootCopy: (BootEntry) -> Unit,
+    val moveBootEntry: (BootEntry, Int) -> Unit,
     val askRemoveInstall: (BootEntry) -> Unit,
     val cancelRemoveInstall: () -> Unit,
     val removeInstall: () -> Unit,
@@ -526,67 +548,41 @@ private fun installedSystem(state: FlowState): String {
     return Texts.installedSystem(LocalContext.current, running.dateUtc, running.flavor)
 }
 
+/** Names a composable block so a list of them keeps its type. */
+private fun composable(content: @Composable () -> Unit): @Composable () -> Unit = content
+
+/** Width of a card on the update home: two or three of them side by side on a large window. */
+private val HOME_CARD = 380.dp
+private val TILE_CELL = 320.dp
+
 @Composable
 fun UpdateHomeScreen(state: FlowState, busy: Boolean, actions: Actions) {
     Page(
         icon = Icons.Rounded.SystemUpdate,
         title = stringResource(R.string.updates_name),
-        body = stringResource(R.string.installed_system, installedSystem(state)),
+        body = null,
+        maxWidth = WIDE_PAGE_WIDTH,
     ) {
         ErrorNote(state.error)
-        ContentCard(title = stringResource(R.string.updates_online_title), icon = Icons.Rounded.CloudDownload,
-            actions = { if (busy) BusyIndicator() }) {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                state.offer?.let { OfferList(it, busy, actions) }
+        ContentCard(
+            title = stringResource(R.string.updates_online_title),
+            subtitle = stringResource(R.string.installed_system, installedSystem(state)),
+            icon = Icons.Rounded.CloudDownload,
+            actions = {
+                if (busy) BusyIndicator()
                 Button(onClick = actions.checkForUpdates, enabled = !busy) {
                     IconLabel(Icons.Rounded.CloudDownload, stringResource(R.string.check_for_updates))
                 }
-            }
-        }
+            },
+        ) { state.offer?.let { OfferGrid(it, busy, actions) } }
 
-        ContentCard(title = stringResource(R.string.updates_file_section), icon = Icons.Rounded.FileOpen, accent = Accent.SECONDARY) {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Hint(stringResource(R.string.updates_file_body))
-                OutlinedButton(onClick = actions.pickPackage, enabled = !busy) {
-                    IconLabel(Icons.Rounded.FileOpen, stringResource(R.string.updates_file_choose))
-                }
-            }
-        }
-
-        ContentCard(title = stringResource(R.string.patches_section), icon = Icons.Rounded.Build, accent = Accent.TERTIARY) {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                state.patches.forEach { PatchTile(it, busy, actions) }
-                if (state.patches.isEmpty()) Hint(stringResource(R.string.patches_none))
-                OutlinedButton(onClick = actions.pickPackage, enabled = !busy) { Text(stringResource(R.string.patch_apply)) }
-            }
-        }
-
-        ContentCard(title = stringResource(R.string.addons_section), icon = Icons.Rounded.Extension, accent = Accent.TERTIARY) {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                AddonOffers(state.offer, busy, actions)
-                state.addons.forEach { AddonTile(it, busy, actions) }
-                if (state.addons.isEmpty()) Hint(stringResource(R.string.addons_none))
-                OutlinedButton(onClick = actions.pickPackage, enabled = !busy) { Text(stringResource(R.string.addon_add)) }
-            }
-        }
-
-        ContentCard(title = stringResource(R.string.usb_section), icon = Icons.Rounded.Usb, accent = Accent.SECONDARY) {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Hint(stringResource(R.string.update_body))
-                OutlinedButton(onClick = actions.findUpdate, enabled = !busy) {
-                    IconLabel(Icons.Rounded.Usb, stringResource(R.string.update_search))
-                }
-            }
-        }
-
-        ContentCard(title = stringResource(R.string.boot_menu_title), icon = Icons.Rounded.PowerSettingsNew, accent = Accent.NEUTRAL) {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Hint(stringResource(R.string.boot_menu_hint))
-                FilledTonalButton(onClick = actions.openBootMenu, enabled = !busy) {
-                    IconLabel(Icons.Rounded.PowerSettingsNew, stringResource(R.string.boot_menu_open))
-                }
-            }
-        }
+        CardGrid(HOME_CARD, listOf(
+            { FileCard(busy, actions) },
+            { PatchesCard(state, busy, actions) },
+            { AddonsCard(state, busy, actions) },
+            { UsbCard(busy, actions) },
+            { BootMenuCard(busy, actions) },
+        ))
         state.patchToRemove?.let {
             ConfirmDialog(stringResource(R.string.patch_remove_title, it.name), stringResource(R.string.patch_remove_body),
                 actions.removePatch, actions.cancelRemovePatch)
@@ -599,34 +595,101 @@ fun UpdateHomeScreen(state: FlowState, busy: Boolean, actions: Actions) {
     }
 }
 
-/** What "Check for updates" found: a newer system and patches for this one, or that it is up to date. */
 @Composable
-private fun OfferList(offer: Offer, busy: Boolean, actions: Actions) {
-    val context = LocalContext.current
-    if (offer.isEmpty) Note(stringResource(R.string.up_to_date))
-    offer.update?.let {
-        OfferTile(Icons.Rounded.SystemUpdate, stringResource(R.string.offer_update_title), null,
-            stringResource(R.string.offer_details, it.version, Texts.bytes(context, it.size)), busy) { actions.download(it) }
-    }
-    offer.patches.forEach {
-        OfferTile(Icons.Rounded.Build, it.name, it.description.ifEmpty { null },
-            stringResource(R.string.offer_details, it.version, Texts.bytes(context, it.size)), busy) { actions.download(it) }
+private fun FileCard(busy: Boolean, actions: Actions) {
+    ContentCard(title = stringResource(R.string.updates_file_section), icon = Icons.Rounded.FileOpen, accent = Accent.SECONDARY) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Hint(stringResource(R.string.updates_file_body))
+            OutlinedButton(onClick = actions.pickPackage, enabled = !busy) {
+                IconLabel(Icons.Rounded.FileOpen, stringResource(R.string.updates_file_choose))
+            }
+        }
     }
 }
 
-/** The add-ons the online list offers for this system (after Check for updates); nothing to say until it was asked. */
 @Composable
-private fun AddonOffers(offer: Offer?, busy: Boolean, actions: Actions) {
+private fun PatchesCard(state: FlowState, busy: Boolean, actions: Actions) {
+    ContentCard(title = stringResource(R.string.patches_section), icon = Icons.Rounded.Build, accent = Accent.TERTIARY) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (state.patches.isNotEmpty()) CardGrid(TILE_CELL, state.patches.map { patch -> composable { PatchTile(patch, busy, actions) } }, gap = 10.dp)
+            if (state.patches.isEmpty()) Hint(stringResource(R.string.patches_none))
+            OutlinedButton(onClick = actions.pickPackage, enabled = !busy) { Text(stringResource(R.string.patch_apply)) }
+        }
+    }
+}
+
+@Composable
+private fun AddonsCard(state: FlowState, busy: Boolean, actions: Actions) {
+    ContentCard(title = stringResource(R.string.addons_section), icon = Icons.Rounded.Extension, accent = Accent.TERTIARY) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            val offers = addonOfferTiles(state.offer, busy, actions)
+            val tiles = offers + state.addons.map { addon -> composable { AddonTile(addon, busy, actions) } }
+            if (state.offer == null) Hint(stringResource(R.string.addons_online_hint))
+            if (tiles.isNotEmpty()) CardGrid(TILE_CELL, tiles, gap = 10.dp)
+            if (state.addons.isEmpty()) Hint(stringResource(R.string.addons_none))
+            OutlinedButton(onClick = actions.pickPackage, enabled = !busy) { Text(stringResource(R.string.addon_add)) }
+        }
+    }
+}
+
+@Composable
+private fun UsbCard(busy: Boolean, actions: Actions) {
+    ContentCard(title = stringResource(R.string.usb_section), icon = Icons.Rounded.Usb, accent = Accent.SECONDARY) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Hint(stringResource(R.string.update_body))
+            OutlinedButton(onClick = actions.findUpdate, enabled = !busy) {
+                IconLabel(Icons.Rounded.Usb, stringResource(R.string.update_search))
+            }
+        }
+    }
+}
+
+@Composable
+private fun BootMenuCard(busy: Boolean, actions: Actions) {
+    ContentCard(title = stringResource(R.string.boot_menu_title), icon = Icons.Rounded.PowerSettingsNew, accent = Accent.NEUTRAL) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Hint(stringResource(R.string.boot_menu_hint))
+            FilledTonalButton(onClick = actions.openBootMenu, enabled = !busy) {
+                IconLabel(Icons.Rounded.PowerSettingsNew, stringResource(R.string.boot_menu_open))
+            }
+        }
+    }
+}
+
+/** What "Check for updates" found: a newer system and patches for this one, or that it is up to date. */
+@Composable
+private fun OfferGrid(offer: Offer, busy: Boolean, actions: Actions) {
+    val context = LocalContext.current
+    if (offer.isEmpty) return Note(stringResource(R.string.up_to_date))
+    val system = listOfNotNull(offer.update).map { u ->
+        composable {
+            OfferTile(Icons.Rounded.SystemUpdate, stringResource(R.string.offer_update_title), null,
+                stringResource(R.string.offer_details, u.version, Texts.bytes(context, u.size)), busy) { actions.download(u) }
+        }
+    }
+    val tiles = system + offer.patches.map { p ->
+        composable {
+            OfferTile(Icons.Rounded.Build, p.name, p.description.ifEmpty { null },
+                stringResource(R.string.offer_details, p.version, Texts.bytes(context, p.size)), busy) { actions.download(p) }
+        }
+    }
+    CardGrid(TILE_CELL, tiles, gap = 12.dp)
+}
+
+/** The add-ons the online list offers for this system (after Check for updates); none until it was asked. */
+@Composable
+private fun addonOfferTiles(offer: Offer?, busy: Boolean, actions: Actions): List<@Composable () -> Unit> {
     val context = LocalContext.current
     val language = Locale.getDefault().language
-    if (offer == null) return Hint(stringResource(R.string.addons_online_hint))
-    offer.addons.forEach {
-        val addon = it.addon
-        val label = if (it.isUpdate) R.string.addon_update else R.string.addon_install
-        OfferTile(Icons.Rounded.Extension, pickLanguage(addon.title, language).ifEmpty { addon.name },
-            pickLanguage(addon.description, language).ifEmpty { null },
-            stringResource(R.string.offer_details, addon.version, Texts.bytes(context, addon.size)), busy,
-            stringResource(label)) { actions.download(addon.toEntry(language)) }
+    return offer?.addons.orEmpty().map { offered ->
+        composable {
+            val addon = offered.addon
+            val label = if (offered.isUpdate) R.string.addon_update else R.string.addon_install
+            OfferTile(Icons.Rounded.Extension, pickLanguage(addon.title, language).ifEmpty { addon.name },
+                pickLanguage(addon.description, language).ifEmpty { null },
+                stringResource(R.string.offer_details, addon.version, Texts.bytes(context, addon.size)), busy,
+                stringResource(label)) { actions.download(addon.toEntry(language)) }
+        }
     }
 }
 
@@ -781,6 +844,7 @@ private val ENTRY_STATES: List<Triple<(BootEntry) -> Boolean, Int, Accent>> = li
     Triple(BootEntry::isRunning, R.string.boot_chip_running, Accent.SECONDARY),
     Triple(BootEntry::isDefault, R.string.boot_chip_default, Accent.PRIMARY),
     Triple(BootEntry::isHidden, R.string.boot_chip_hidden, Accent.NEUTRAL),
+    Triple(BootEntry::isCopy, R.string.boot_chip_copy, Accent.TERTIARY),
     Triple({ e: BootEntry -> e.isInstall && !e.isFound }, R.string.boot_chip_missing, Accent.ERROR),
     Triple({ e: BootEntry -> !e.isInMenu }, R.string.boot_chip_not_in_menu, Accent.ERROR),
 )
@@ -796,12 +860,44 @@ private val REMOVE_TEXTS = mapOf(
     false to (R.string.boot_forget_title to R.string.boot_forget_body),
 )
 
+/** The parameters the person toggles with one tap: the text each adds to the entry's command line. */
+private val BOOT_PRESETS = listOf(
+    "nomodeset" to R.string.boot_preset_nomodeset,
+    "androidboot.pc.mem_sleep=s2idle" to R.string.boot_preset_sleep,
+    "printk.devkmsg=on" to R.string.boot_preset_logs,
+    "androidboot.pc.bootlog=0" to R.string.boot_preset_nolog,
+)
+
+/** What grub.cfg cannot hold (pc-installd refuses the same): quotes, expansions, separators. */
+private const val BOOT_TEXT_FORBIDDEN = "\"'\\\$`{}();|&<>#"
+private const val BOOT_NAME_MAX_BYTES = 95
+private const val BOOT_PARAMS_MAX = 159
+
+private fun isValidBootParams(text: String): Boolean =
+    text.length <= BOOT_PARAMS_MAX && text.all { it.code in 0x20..0x7e && it !in BOOT_TEXT_FORBIDDEN }
+
+private fun isValidBootName(text: String): Boolean =
+    text.isNotBlank() && text.toByteArray(Charsets.UTF_8).size <= BOOT_NAME_MAX_BYTES &&
+        text.all { it.code >= 0x20 && it.code != 0x7f && it !in BOOT_TEXT_FORBIDDEN }
+
+private fun String.hasBootToken(token: String): Boolean = split(' ').contains(token)
+
+/** Adds the parameter when it is not there, takes it out when it is. */
+private fun String.toggleBootToken(token: String): String {
+    val tokens = split(' ').filter { it.isNotEmpty() }
+    return (if (tokens.contains(token)) tokens - token else tokens + token).joinToString(" ")
+}
+
+/** What the edit dialog is for: the entry it changes, or the install a new copy starts from. */
+private data class BootEdit(val entry: BootEntry, val isNewCopy: Boolean)
+
 @Composable
 fun BootMenuScreen(state: FlowState, busy: Boolean, actions: Actions) {
     Page(
         icon = Icons.Rounded.PowerSettingsNew,
         title = stringResource(R.string.boot_menu_title),
         body = stringResource(R.string.boot_menu_body),
+        maxWidth = WIDE_PAGE_WIDTH,
         actions = {
             BackButton(actions, busy)
             if (busy) BusyIndicator()
@@ -820,11 +916,24 @@ fun BootMenuScreen(state: FlowState, busy: Boolean, actions: Actions) {
 
 @Composable
 private fun BootMenuContent(menu: BootMenu, busy: Boolean, actions: Actions) {
+    var edit by remember { mutableStateOf<BootEdit?>(null) }
     if (menu.menus == 0) Note(stringResource(R.string.error_no_menu))
-    if (menu.menus > 0) BootTimeoutCard(menu.timeout, busy, actions)
+    if (menu.menus > 0) {
+        CardGrid(380.dp, listOf(
+            { BootTimeoutCard(menu.timeout, busy, actions) },
+            { BootOptionsCard(menu, busy, actions) },
+        ))
+    }
     ContentCard(title = stringResource(R.string.boot_entries_section), icon = Icons.Rounded.Computer, accent = Accent.SECONDARY) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            menu.entries.forEach { BootEntryTile(it, busy, actions) }
+        CardGrid(460.dp, menu.entries.mapIndexed { index, entry ->
+            composable { BootEntryTile(entry, index, menu.entries.size, busy, actions) { edit = it } }
+        }, gap = 10.dp)
+    }
+    edit?.let { target ->
+        BootEditDialog(target, onDismiss = { edit = null }) { name, params ->
+            edit = null
+            if (target.isNewCopy) actions.addBootCopy(target.entry, name, params)
+            if (!target.isNewCopy) actions.setBootEntry(target.entry, name, params)
         }
     }
 }
@@ -844,31 +953,80 @@ private fun BootTimeoutCard(current: Int, busy: Boolean, actions: Actions) {
     }
 }
 
-/** One system of the menu: its kind, name, state pills and where it lives, then what can be done with it. */
 @Composable
-private fun BootEntryTile(entry: BootEntry, busy: Boolean, actions: Actions) {
-    val accent = Accent.ERROR.takeIf { entry.isInstall && !entry.isFound }
-        ?: Accent.PRIMARY.takeIf { entry.isInstall } ?: Accent.NEUTRAL
-    ActionTile(isSelected = entry.isDefault) {
-        IconTile(ENTRY_ICONS.getValue(entry.isInstall), accent, size = 48.dp)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(entry.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                ENTRY_STATES.filter { it.first(entry) }.forEach { TonalLabel(stringResource(it.second), it.third) }
-            }
-            if (entry.isFound) Hint(stringResource(R.string.boot_entry_place, entry.folder, entry.partition))
-            BootEntryButtons(entry, busy, actions)
+private fun BootOptionsCard(menu: BootMenu, busy: Boolean, actions: Actions) {
+    ContentCard(title = stringResource(R.string.boot_options_section), icon = Icons.Rounded.Tune, accent = Accent.TERTIARY) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            SwitchRow(stringResource(R.string.boot_hide_menu_title), stringResource(R.string.boot_hide_menu_body),
+                menu.isMenuHidden, !busy, actions.setBootMenuHidden)
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            SwitchRow(stringResource(R.string.boot_remember_title), stringResource(R.string.boot_remember_body),
+                menu.isLastChoiceRemembered, !busy, actions.setBootRemember)
         }
     }
 }
 
 @Composable
-private fun BootEntryButtons(entry: BootEntry, busy: Boolean, actions: Actions) {
-    if (!entry.canBeDefault && !entry.canBeHidden && !entry.isRemovable) return
-    Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun SwitchRow(title: String, body: String, checked: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Hint(body)
+        }
+        Switch(checked = checked, onCheckedChange = onChange, enabled = enabled)
+    }
+}
+
+/** One system of the menu: its kind, name, state pills and where it lives, then what can be done with it. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun BootEntryTile(entry: BootEntry, index: Int, count: Int, busy: Boolean, actions: Actions, onEdit: (BootEdit) -> Unit) {
+    val accent = Accent.ERROR.takeIf { entry.isInstall && !entry.isFound }
+        ?: Accent.TERTIARY.takeIf { entry.isCopy } ?: Accent.PRIMARY.takeIf { entry.isInstall } ?: Accent.NEUTRAL
+    ActionTile(isSelected = entry.isDefault) {
+        IconTile(ENTRY_ICONS.getValue(entry.isInstall || entry.isCopy), accent, size = 48.dp)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(entry.shownTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                ENTRY_STATES.filter { it.first(entry) }.forEach { TonalLabel(stringResource(it.second), it.third) }
+            }
+            if (entry.isFound) Hint(stringResource(R.string.boot_entry_place, entry.folder, entry.partition))
+            if (entry.params.isNotEmpty()) Hint(entry.params)
+            BootEntryButtons(entry, busy, actions, onEdit)
+        }
+        BootMoveButtons(entry, index, count, busy, actions)
+    }
+}
+
+@Composable
+private fun BootMoveButtons(entry: BootEntry, index: Int, count: Int, busy: Boolean, actions: Actions) {
+    Column {
+        IconButton(onClick = { actions.moveBootEntry(entry, index - 1) }, enabled = !busy && index > 0) {
+            Icon(Icons.Rounded.KeyboardArrowUp, contentDescription = stringResource(R.string.boot_move_up))
+        }
+        IconButton(onClick = { actions.moveBootEntry(entry, index + 1) }, enabled = !busy && index < count - 1) {
+            Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = stringResource(R.string.boot_move_down))
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun BootEntryButtons(entry: BootEntry, busy: Boolean, actions: Actions, onEdit: (BootEdit) -> Unit) {
+    FlowRow(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (entry.canBeDefault) {
             FilledTonalButton(onClick = { actions.chooseBootDefault(entry) }, enabled = !busy) {
                 IconLabel(Icons.Rounded.Star, stringResource(R.string.boot_make_default))
+            }
+        }
+        if (entry.isInMenu) {
+            TextButton(onClick = { onEdit(BootEdit(entry, false)) }, enabled = !busy) {
+                IconLabel(Icons.Rounded.Edit, stringResource(R.string.boot_edit))
+            }
+        }
+        if (entry.canBeCopied) {
+            TextButton(onClick = { onEdit(BootEdit(entry, true)) }, enabled = !busy) {
+                IconLabel(Icons.Rounded.ContentCopy, stringResource(R.string.boot_copy_add))
             }
         }
         if (entry.canBeHidden) {
@@ -876,6 +1034,13 @@ private fun BootEntryButtons(entry: BootEntry, busy: Boolean, actions: Actions) 
             TextButton(onClick = { actions.hideBootEntry(entry, !entry.isHidden) }, enabled = !busy) {
                 IconLabel(icon, stringResource(text))
             }
+        }
+        if (entry.isCopy) {
+            TextButton(
+                onClick = { actions.removeBootCopy(entry) },
+                enabled = !busy,
+                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+            ) { IconLabel(Icons.Rounded.DeleteOutline, stringResource(R.string.boot_copy_remove)) }
         }
         if (entry.isRemovable) {
             TextButton(
@@ -885,6 +1050,64 @@ private fun BootEntryButtons(entry: BootEntry, busy: Boolean, actions: Actions) 
             ) { IconLabel(Icons.Rounded.DeleteOutline, stringResource(R.string.uninstall_confirm)) }
         }
     }
+}
+
+/** Name and extra kernel parameters of an entry, or of a new copy: toggles for the common ones, a field for any other. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun BootEditDialog(target: BootEdit, onDismiss: () -> Unit, onSave: (String, String) -> Unit) {
+    val entry = target.entry
+    val defaultName = if (target.isNewCopy) stringResource(R.string.boot_copy_default_name, entry.shownTitle) else entry.shownTitle
+    var name by remember { mutableStateOf(defaultName) }
+    var params by remember { mutableStateOf(entry.params.takeUnless { target.isNewCopy }.orEmpty()) }
+    val isNameValid = isValidBootName(name)
+    val isParamsValid = isValidBootParams(params)
+    val title = if (target.isNewCopy) R.string.boot_copy_title else R.string.boot_edit_title
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(title)) },
+        text = {
+            Column(Modifier.widthIn(max = 520.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(
+                    value = name, onValueChange = { name = it }, singleLine = true, isError = !isNameValid,
+                    label = { Text(stringResource(R.string.boot_name_label)) },
+                    supportingText = { if (!isNameValid) Text(stringResource(R.string.boot_name_invalid)) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (entry.takesParams) {
+                    Text(stringResource(R.string.boot_presets_label), style = MaterialTheme.typography.labelLarge)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        BOOT_PRESETS.forEach { (token, label) ->
+                            FilterChip(
+                                selected = params.hasBootToken(token),
+                                onClick = { params = params.toggleBootToken(token) },
+                                label = { Text(stringResource(label)) },
+                            )
+                        }
+                    }
+                    OutlinedTextField(
+                        value = params, onValueChange = { params = it }, isError = !isParamsValid,
+                        label = { Text(stringResource(R.string.boot_params_label)) },
+                        supportingText = {
+                            Text(stringResource(R.string.boot_params_invalid).takeIf { !isParamsValid }
+                                ?: stringResource(R.string.boot_params_hint))
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    if (entry.cmdline.isNotEmpty()) {
+                        Text(stringResource(R.string.boot_cmdline_label), style = MaterialTheme.typography.labelLarge)
+                        Text(entry.cmdline, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onSave(name.trim(), params.trim()) }, enabled = isNameValid && isParamsValid) {
+                Text(stringResource(R.string.boot_save))
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
 }
 
 @Composable

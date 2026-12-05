@@ -10,6 +10,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -45,10 +46,13 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.lineageos.pcinstaller.R
 
 private val PAGE_WIDTH = 840.dp
+/** Pages that lay their cards in a grid use the room a large window gives. */
+val WIDE_PAGE_WIDTH = 1280.dp
 private val HERO_WIDTH = 560.dp
 
 const val STEP_COUNT = 3
@@ -63,12 +67,13 @@ fun Page(
     title: String,
     body: String?,
     step: Int? = null,
+    maxWidth: Dp = PAGE_WIDTH,
     actions: (@Composable RowScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit = {},
 ) {
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surfaceContainer) {
         Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
-            Column(Modifier.widthIn(max = PAGE_WIDTH).fillMaxSize().padding(horizontal = 24.dp, vertical = 20.dp)) {
+            Column(Modifier.widthIn(max = maxWidth).fillMaxSize().padding(horizontal = 24.dp, vertical = 20.dp)) {
                 Column(
                     Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(GAP),
@@ -266,3 +271,19 @@ fun SummaryRow(label: String, value: String) {
 
 @Composable
 fun Gap() = Spacer(Modifier.height(4.dp))
+
+/** Cards or tiles in a grid that grows to as many columns as the width allows, each at least minCell wide. */
+@Composable
+fun CardGrid(minCell: Dp, items: List<@Composable () -> Unit>, gap: Dp = GAP) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val columns = ((maxWidth + gap) / (minCell + gap)).toInt().coerceAtLeast(1)
+        Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+            items.chunked(columns).forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+                    row.forEach { item -> Box(Modifier.weight(1f)) { item() } }
+                    repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+        }
+    }
+}

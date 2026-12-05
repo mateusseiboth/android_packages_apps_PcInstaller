@@ -65,6 +65,25 @@ class InstallerClient(private val transport: Transport) {
 
     fun setBootTimeout(seconds: Int): DaemonResult<Unit> = request("SET_BOOT_MENU", "timeout" to seconds) { }
 
+    fun setBootMenuHidden(hidden: Boolean): DaemonResult<Unit> =
+        request("SET_BOOT_MENU", "hide_menu" to FLAGS.getValue(hidden)) { }
+
+    fun setBootRemember(remember: Boolean): DaemonResult<Unit> =
+        request("SET_BOOT_MENU", "remember" to FLAGS.getValue(remember)) { }
+
+    /** Sets the title and the extra kernel arguments of an entry; an empty text clears it. */
+    fun setBootEntry(key: String, name: String, params: String): DaemonResult<Unit> =
+        request("SET_BOOT_ENTRY", "key" to key, "name" to name, "params" to params) { }
+
+    /** A copy of an install's entry with its own title and arguments; the reply holds its key. */
+    fun addBootCopy(base: String, name: String, params: String): DaemonResult<String> =
+        request("ADD_BOOT_COPY", "base" to base, "name" to name, "params" to params) { lines -> lines.single("OK")["key"].orEmpty() }
+
+    fun removeBootCopy(key: String): DaemonResult<Unit> = request("REMOVE_BOOT_COPY", "key" to key) { }
+
+    /** Puts the entry at position to of the menu (0 is the first). */
+    fun moveBootEntry(key: String, to: Int): DaemonResult<Unit> = request("SET_BOOT_ORDER", "key" to key, "to" to to) { }
+
     fun hideBootEntry(key: String, hidden: Boolean): DaemonResult<Unit> =
         request("HIDE_BOOT_ENTRY", "key" to key, "hidden" to FLAGS.getValue(hidden)) { }
 
@@ -167,12 +186,16 @@ private fun Message.toAddon() = Addon(
 
 private fun List<Message>.toBootMenu(): BootMenu {
     val menu = single("MENU")
-    return BootMenu(menu.long("menus").toInt(), menu.long("timeout").toInt(), filter { it.word == "ENTRY" }.map { it.toBootEntry() })
+    return BootMenu(
+        menu.long("menus").toInt(), menu.long("timeout").toInt(), filter { it.word == "ENTRY" }.map { it.toBootEntry() },
+        isMenuHidden = menu.flag("hide_menu"), isLastChoiceRemembered = menu.flag("remember"),
+    )
 }
 
 private fun Message.toBootEntry() = BootEntry(
     key = this["key"].orEmpty(), isInstall = this["kind"] == "lineage", title = this["title"].orEmpty(),
     id = this["id"].orEmpty(), partition = this["part"].orEmpty(), folder = this["folder"].orEmpty(),
     isFound = flag("found"), isRunning = flag("running"), isHidden = flag("hidden"), isDefault = flag("default"),
-    isInMenu = flag("in_menu"),
+    isInMenu = flag("in_menu"), isCopy = this["kind"] == "copy", base = this["base"].orEmpty(),
+    name = this["name"].orEmpty(), params = this["params"].orEmpty(), cmdline = this["cmdline"].orEmpty(),
 )

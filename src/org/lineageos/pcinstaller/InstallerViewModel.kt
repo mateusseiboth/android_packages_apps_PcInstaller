@@ -256,6 +256,20 @@ class InstallerViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun hideBootEntry(entry: BootEntry, hidden: Boolean) = changeBootMenu { it.hideBootEntry(entry.key, hidden) }
 
+    fun setBootMenuHidden(hidden: Boolean) = changeBootMenu { it.setBootMenuHidden(hidden) }
+
+    fun setBootRemember(remember: Boolean) = changeBootMenu { it.setBootRemember(remember) }
+
+    fun setBootEntry(entry: BootEntry, name: String, params: String) =
+        changeBootMenu { it.setBootEntry(entry.key, name, params) }
+
+    fun addBootCopy(base: BootEntry, name: String, params: String) =
+        changeBootMenu { client -> client.addBootCopy(base.key, name, params).fold({ DaemonResult.Ok(Unit) }, { DaemonResult.Failed(it) }) }
+
+    fun removeBootCopy(entry: BootEntry) = changeBootMenu { it.removeBootCopy(entry.key) }
+
+    fun moveBootEntry(entry: BootEntry, to: Int) = changeBootMenu { it.moveBootEntry(entry.key, to) }
+
     fun askRemoveInstall(entry: BootEntry) = on(FlowEvent.InstallRemoveAsked(entry))
 
     fun cancelRemoveInstall() = on(FlowEvent.InstallRemoveCancelled)

@@ -119,6 +119,19 @@ void add_menu_place(struct machine_scan *s, const struct partition *part, int is
 
 /* ---- writing every menu --------------------------------------------------------------- */
 
+/* The entry with the title the person gave it, and the lines that remember it when they asked for that. */
+static void build_tweaked_other(char *out, size_t cap, const struct other_system *o, const char *key,
+				const struct menu_settings *settings)
+{
+	char plain[704];
+	const struct entry_tweak *t = find_entry_tweak(settings, key);
+	static const struct entry_tweak none;
+	out[0] = 0;
+	if (build_keyed_other_entry(plain, sizeof plain, o, key) ||
+	    build_tweaked_entry(out, cap, plain, t ? t : &none, NULL, settings->is_remembered, 1))
+		out[0] = 0;
+}
+
 /* The other systems, but those the settings hide; each with its id, so the menu can start it by default. */
 static void build_others(const struct machine_scan *s, int is_efi, const struct menu_settings *settings, char *out,
 			 size_t cap)
@@ -132,7 +145,7 @@ static void build_others(const struct machine_scan *s, int is_efi, const struct 
 		build_other_key(key, sizeof key, &list[i]);
 		if (is_hidden_entry(settings, key))
 			continue;
-		build_keyed_other_entry(out + used, cap - used, &list[i], key);
+		build_tweaked_other(out + used, cap - used, &list[i], key, settings);
 		used += strlen(out + used);
 	}
 }
@@ -266,8 +279,12 @@ static int rebuild_in(const struct sys_env *env, const struct menu_place *place,
 		      const char *id, const char *entry)
 {
 	(void)env;
+	char grubenv[PATH_MAX + 16];
 	(void)id;
 	(void)entry;
+	/* A new default or a new set of entries starts from the settings again, not from the last choice. */
+	snprintf(grubenv, sizeof grubenv, "%s/grubenv", dir);
+	unlink(grubenv);
 	return rebuild_menu(dir, others, NULL, place->is_efi);
 }
 

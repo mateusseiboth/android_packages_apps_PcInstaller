@@ -3,18 +3,21 @@
 #include <ctype.h>
 #include <dirent.h>
 #include <limits.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 
+#include "bootmenu.h"
 #include "efifiles.h"
 #include "grubcfg.h"
 #include "util.h"
 
 #define MAX_ENTRIES 32
 #define ENTRY_MAX 8192
-#define MENU_MAX (MAX_ENTRIES * ENTRY_MAX + 16384)
+#define COPIES_MAX (MAX_TWEAKS * 2048)
+#define MENU_MAX (MAX_ENTRIES * ENTRY_MAX + COPIES_MAX + 16384)
 #define SETTINGS_FILE "boot-menu.conf"
 
 static int is_valid_id(const char *id)
@@ -171,23 +174,133 @@ static int save_menu(const char *dir, const char *const *entries, int count, con
 	return failed ? -1 : 0;
 }
 
+/* The install's entries with the person's titles and arguments, and a copy of each entry they added. */
+static int build_tweaked_entries(const char *texts, char ids[][64], int count, const struct menu_settings *settings,
+				 char *out)
+{
+	char key[MENU_KEY_MAX + 64];
+	int failed = 0;
+	for (int i = 0; i < count; i++) {
+		char *text = out + (size_t)i * ENTRY_MAX;
+		build_install_key(key, sizeof key, ids[i]);
+		const struct entry_tweak *t = find_entry_tweak(settings, key);
+		static const struct entry_tweak none;
+		failed |= build_tweaked_entry(text, ENTRY_MAX, texts + (size_t)i * ENTRY_MAX, t ? t : &none, NULL,
+					      settings->is_remembered, 1);
+	}
+	return failed;
+}
+
+static int read_copy_base(const char *dir, const struct entry_tweak *t, char *out, size_t cap)
+{
+	return strncmp(t->base, "lineage-", 8) ? -1 : read_entry(dir, t->base + 8, out, cap);
+}
+
+/* The copies come before the other systems; a copy whose install is gone is left out. */
+static int build_copies(const char *dir, const struct menu_settings *settings, char *out, size_t cap)
+{
+	char *base = malloc(ENTRY_MAX), *copy = malloc(ENTRY_MAX);
+	int failed = !base || !copy;
+	size_t used = 0;
+	out[0] = 0;
+	for (int i = 0; !failed && i < settings->tweak_count && used < cap; i++) {
+		const struct entry_tweak *t = &settings->tweaks[i];
+		if (!*t->base || is_hidden_entry(settings, t->key) || read_copy_base(dir, t, base, ENTRY_MAX))
+			continue;
+		failed = build_tweaked_entry(copy, ENTRY_MAX, base, t, t->key, settings->is_remembered, 0) ||
+			 strlen(copy) + 2 >= cap - used;
+		used += failed ? 0 : (size_t)snprintf(out + used, cap - used, "%s\n", copy);
+	}
+	free(base);
+	free(copy);
+	return failed ? -1 : 0;
+}
+
+#define MAX_BLOCKS 256
+
+/* Cuts text into its entry blocks in place (each ends at its closing brace); returns how many. */
+static int split_blocks(char *text, char **blocks, int max)
+{
+	int n = 0;
+	for (char *p = text; *p && n < max;) {
+		char *end = strstr(p, "\n}\n");
+		if (strncmp(p, "menuentry ", 10) || !end) {
+			p += strcspn(p, "\n");
+			p += *p != 0;
+			continue;
+		}
+		blocks[n++] = p;
+		end[3] = 0;
+		p = end + 4;
+	}
+	return n;
+}
+
+static void read_block_key(const char *block, char *out, size_t cap)
+{
+	const char *id = strstr(block, " --id "), *end = strchr(block, '\n');
+	out[0] = 0;
+	if (id && end && id < end)
+		snprintf(out, cap, "%.*s", (int)strcspn(id + 6, " \n"), id + 6);
+}
+
+/* The person's order first; what has no place keeps the order it had. */
+static void sort_blocks(char **blocks, int count, const struct menu_settings *settings)
+{
+	char key[MAX_BLOCKS][MENU_KEY_MAX];
+	int rank[MAX_BLOCKS];
+	for (int i = 0; i < count; i++) {
+		read_block_key(blocks[i], key[i], sizeof key[i]);
+		rank[i] = find_order_index(settings, key[i]);
+	}
+	for (int i = 1; i < count; i++)
+		for (int j = i; j > 0 && rank[j - 1] > rank[j]; j--) {
+			char *tmp = blocks[j];
+			blocks[j] = blocks[j - 1];
+			blocks[j - 1] = tmp;
+			int r = rank[j];
+			rank[j] = rank[j - 1];
+			rank[j - 1] = r;
+			char k[MENU_KEY_MAX];
+			memcpy(k, key[j], sizeof k);
+			memcpy(key[j], key[j - 1], sizeof k);
+			memcpy(key[j - 1], k, sizeof k);
+		}
+}
+
 int rebuild_menu(const char *dir, const char *others, const char *default_id, int is_efi)
 {
 	char ids[MAX_ENTRIES][64], default_key[MENU_KEY_MAX + 64];
-	struct menu_settings settings;
-	read_menu_settings(dir, &settings);
-	int count = keep_visible(ids, list_entry_ids(dir, ids, MAX_ENTRIES), &settings);
-	char *texts = malloc((size_t)MAX_ENTRIES * ENTRY_MAX);
-	const char *entries[MAX_ENTRIES];
-	int failed = !texts;
-	for (int i = 0; !failed && i < count; i++) {
-		entries[i] = texts + (size_t)i * ENTRY_MAX;
-		failed = read_entry(dir, ids[i], texts + (size_t)i * ENTRY_MAX, ENTRY_MAX);
+	struct menu_settings *settings = malloc(sizeof *settings);
+	char *texts = malloc((size_t)MAX_ENTRIES * ENTRY_MAX * 2), *copies = malloc(COPIES_MAX);
+	size_t extra_cap = COPIES_MAX + strlen(others) + 1;
+	char *extra = malloc(extra_cap);
+	char *blocks[MAX_BLOCKS];
+	int count = 0, total = 0, failed = !settings || !texts || !copies || !extra;
+	if (!failed) {
+		read_menu_settings(dir, settings);
+		count = keep_visible(ids, list_entry_ids(dir, ids, MAX_ENTRIES), settings);
 	}
-	find_default_key(dir, ids, count, others, default_id, &settings, default_key, sizeof default_key);
-	struct menu_choice choice = { default_key, settings.timeout };
-	failed = failed || save_menu(dir, entries, count, others, &choice, is_efi);
+	char *tweaked = texts ? texts + (size_t)MAX_ENTRIES * ENTRY_MAX : NULL;
+	for (int i = 0; !failed && i < count; i++)
+		failed = read_entry(dir, ids[i], texts + (size_t)i * ENTRY_MAX, ENTRY_MAX);
+	failed = failed || build_tweaked_entries(texts, ids, count, settings, tweaked) ||
+		 build_copies(dir, settings, copies, COPIES_MAX);
+	if (!failed) {
+		snprintf(extra, extra_cap, "%s%s", copies, others);
+		find_default_key(dir, ids, count, extra, default_id, settings, default_key, sizeof default_key);
+		for (int i = 0; i < count; i++)
+			blocks[total++] = tweaked + (size_t)i * ENTRY_MAX;
+		total += split_blocks(extra, blocks + total, MAX_BLOCKS - total);
+		sort_blocks(blocks, total, settings);
+		struct menu_choice choice = { default_key, settings->timeout, settings->is_hidden_menu,
+					      settings->is_remembered, find_menu_dir(is_efi) };
+		failed = save_menu(dir, (const char *const *)blocks, total, "", &choice, is_efi);
+	}
+	free(settings);
 	free(texts);
+	free(copies);
+	free(extra);
 	return failed ? -1 : 0;
 }
 
@@ -196,7 +309,8 @@ int rebuild_menu(const char *dir, const char *others, const char *default_id, in
 int is_valid_menu_key(const char *key)
 {
 	size_t n = strspn(key, "abcdefghijklmnopqrstuvwxyz0123456789-");
-	return !key[n] && n > 0 && n < MENU_KEY_MAX && (!strncmp(key, "lineage-", 8) || !strncmp(key, "other-", 6));
+	return !key[n] && n > 0 && n < MENU_KEY_MAX &&
+	       (!strncmp(key, "lineage-", 8) || !strncmp(key, "other-", 6) || !strncmp(key, "copy-", 5));
 }
 
 int is_hidden_entry(const struct menu_settings *s, const char *key)
@@ -256,10 +370,161 @@ static void read_hidden(struct menu_settings *s, const char *value)
 		add_hidden(s, value);
 }
 
+static void read_menu_style(struct menu_settings *s, const char *value) { s->is_hidden_menu = !strcmp(value, "hidden"); }
+
+static void read_remember(struct menu_settings *s, const char *value) { s->is_remembered = !strcmp(value, "1"); }
+
+/* ---- the entries the person changed ---------------------------------------------------- */
+
+const struct entry_tweak *find_entry_tweak(const struct menu_settings *s, const char *key)
+{
+	for (int i = 0; i < s->tweak_count; i++)
+		if (!strcmp(s->tweaks[i].key, key))
+			return &s->tweaks[i];
+	return NULL;
+}
+
+static struct entry_tweak *find_or_add_tweak(struct menu_settings *s, const char *key)
+{
+	struct entry_tweak *t = (struct entry_tweak *)find_entry_tweak(s, key);
+	if (t || s->tweak_count >= MAX_TWEAKS)
+		return t;
+	t = &s->tweaks[s->tweak_count++];
+	memset(t, 0, sizeof *t);
+	snprintf(t->key, sizeof t->key, "%s", key);
+	return t;
+}
+
+static int is_tweak_empty(const struct entry_tweak *t) { return !*t->title && !*t->params && !*t->base; }
+
+static void drop_tweak(struct menu_settings *s, const char *key)
+{
+	int kept = 0;
+	for (int i = 0; i < s->tweak_count; i++)
+		if (strcmp(s->tweaks[i].key, key))
+			s->tweaks[kept++] = s->tweaks[i];
+	s->tweak_count = kept;
+}
+
+int apply_entry_tweak(struct menu_settings *s, const char *key, const char *title, const char *params)
+{
+	struct entry_tweak *t = find_or_add_tweak(s, key);
+	if (!t)
+		return -1;
+	if (title)
+		snprintf(t->title, sizeof t->title, "%s", title);
+	if (params)
+		snprintf(t->params, sizeof t->params, "%s", params);
+	if (is_tweak_empty(t))
+		drop_tweak(s, key);
+	return 0;
+}
+
+int is_entry_copy(const struct menu_settings *s, const char *key)
+{
+	const struct entry_tweak *t = find_entry_tweak(s, key);
+	return t && *t->base;
+}
+
+int apply_entry_copy(struct menu_settings *s, const char *base, const char *title, const char *params, char *key,
+		     size_t cap)
+{
+	for (int n = 1; n <= MAX_TWEAKS; n++) {
+		snprintf(key, cap, "copy-%d", n);
+		if (find_entry_tweak(s, key))
+			continue;
+		struct entry_tweak *t = find_or_add_tweak(s, key);
+		if (!t)
+			return -1;
+		snprintf(t->base, sizeof t->base, "%s", base);
+		snprintf(t->title, sizeof t->title, "%s", title);
+		snprintf(t->params, sizeof t->params, "%s", params);
+		return 0;
+	}
+	return -1;
+}
+
+void drop_entry_copy(struct menu_settings *s, const char *key)
+{
+	drop_tweak(s, key);
+	drop_hidden(s, key);
+	s->default_key[0] = strcmp(s->default_key, key) ? s->default_key[0] : 0;
+}
+
+/* "<key> <text>": the entry, then what the person typed (which may hold spaces). */
+static struct entry_tweak *read_tweak_target(struct menu_settings *s, const char *value, const char **text)
+{
+	char key[MENU_KEY_MAX];
+	size_t n = strcspn(value, " ");
+	if (n >= sizeof key)
+		return NULL;
+	snprintf(key, sizeof key, "%.*s", (int)n, value);
+	*text = value[n] ? value + n + 1 : "";
+	return is_valid_menu_key(key) ? find_or_add_tweak(s, key) : NULL;
+}
+
+static void read_title(struct menu_settings *s, const char *value)
+{
+	const char *text;
+	struct entry_tweak *t = read_tweak_target(s, value, &text);
+	if (t && is_valid_entry_title(text))
+		snprintf(t->title, sizeof t->title, "%s", text);
+}
+
+static void read_params(struct menu_settings *s, const char *value)
+{
+	const char *text;
+	struct entry_tweak *t = read_tweak_target(s, value, &text);
+	if (t && is_valid_entry_params(text))
+		snprintf(t->params, sizeof t->params, "%s", text);
+}
+
+static void read_copy(struct menu_settings *s, const char *value)
+{
+	const char *base;
+	struct entry_tweak *t = read_tweak_target(s, value, &base);
+	if (t && !strncmp(base, "lineage-", 8) && is_valid_menu_key(base))
+		snprintf(t->base, sizeof t->base, "%s", base);
+}
+
+int find_order_index(const struct menu_settings *s, const char *key)
+{
+	for (int i = 0; i < s->order_count; i++)
+		if (!strcmp(s->order[i], key))
+			return i;
+	return MAX_ORDER;
+}
+
+void apply_entry_move(struct menu_settings *s, const char *const *keys, int count, const char *key, int to)
+{
+	const char *moved[MAX_ORDER];
+	int n = 0;
+	for (int i = 0; i < count && n < MAX_ORDER - 1; i++)
+		if (strcmp(keys[i], key))
+			moved[n++] = keys[i];
+	to = to < 0 ? 0 : to > n ? n : to;
+	memmove(moved + to + 1, moved + to, (size_t)(n - to) * sizeof *moved);
+	moved[to] = key;
+	s->order_count = n + 1;
+	for (int i = 0; i < s->order_count; i++)
+		snprintf(s->order[i], MENU_KEY_MAX, "%s", moved[i]);
+}
+
+static void read_order(struct menu_settings *s, const char *value)
+{
+	if (is_valid_menu_key(value) && s->order_count < MAX_ORDER && find_order_index(s, value) == MAX_ORDER)
+		snprintf(s->order[s->order_count++], MENU_KEY_MAX, "%s", value);
+}
+
 static const struct {
 	const char *name;
 	void (*read)(struct menu_settings *, const char *);
-} SETTINGS[] = { { "timeout", read_timeout }, { "default", read_default }, { "hidden", read_hidden } };
+} SETTINGS[] = {
+	{ "order", read_order },
+	{ "timeout", read_timeout },   { "default", read_default }, { "hidden", read_hidden },
+	{ "menu", read_menu_style },   { "remember", read_remember }, { "title", read_title },
+	{ "params", read_params },     { "copy", read_copy },
+};
 
 static void read_setting(struct menu_settings *s, char *line)
 {
@@ -274,7 +539,7 @@ static void read_setting(struct menu_settings *s, char *line)
 
 int read_menu_settings(const char *dir, struct menu_settings *out)
 {
-	char path[PATH_MAX], line[256];
+	char path[PATH_MAX], line[512];
 	*out = (struct menu_settings){ .timeout = DEFAULT_TIMEOUT };
 	snprintf(path, sizeof path, "%s/" SETTINGS_FILE, dir);
 	FILE *f = fopen(path, "r");
@@ -285,21 +550,55 @@ int read_menu_settings(const char *dir, struct menu_settings *out)
 		read_setting(out, line);
 	}
 	fclose(f);
+	/* A copy needs its install; a tweak that lost it (a hand-edited file) is no entry. */
+	for (int i = out->tweak_count - 1; i >= 0; i--)
+		if (!is_tweak_empty(&out->tweaks[i]) && !strncmp(out->tweaks[i].key, "copy-", 5) && !*out->tweaks[i].base)
+			drop_tweak(out, out->tweaks[i].key);
 	return 0;
+}
+
+static void append_text(char *text, size_t cap, size_t *used, const char *format, ...)
+{
+	va_list args;
+	va_start(args, format);
+	int n = vsnprintf(text + *used, cap - *used, format, args);
+	va_end(args);
+	*used += n > 0 && (size_t)n < cap - *used ? (size_t)n : 0;
+}
+
+static void save_tweak_lines(char *text, size_t cap, size_t *used, const struct entry_tweak *t)
+{
+	if (*t->base)
+		append_text(text, cap, used, "copy=%s %s\n", t->key, t->base);
+	if (*t->title)
+		append_text(text, cap, used, "title=%s %s\n", t->key, t->title);
+	if (*t->params)
+		append_text(text, cap, used, "params=%s %s\n", t->key, t->params);
 }
 
 int save_menu_settings(const char *dir, const struct menu_settings *s)
 {
-	char path[PATH_MAX], text[64 + (MAX_HIDDEN + 1) * (MENU_KEY_MAX + 16)];
-	size_t used = (size_t)snprintf(text, sizeof text,
-				       "# Written by pc-installd: the boot menu screen of System updates.\ntimeout=%d\n",
-				       s->timeout);
+	char path[PATH_MAX];
+	size_t cap = 1024 + (size_t)MAX_HIDDEN * (MENU_KEY_MAX + 16) + (size_t)MAX_TWEAKS * 512 + (size_t)MAX_ORDER * (MENU_KEY_MAX + 8), used = 0;
+	char *text = malloc(cap);
+	if (!text)
+		return -1;
+	append_text(text, cap, &used, "# Written by pc-installd: the boot menu screen of System updates.\ntimeout=%d\n",
+		    s->timeout);
 	if (*s->default_key)
-		used += (size_t)snprintf(text + used, sizeof text - used, "default=%s\n", s->default_key);
-	for (int i = 0; i < s->hidden_count && used < sizeof text; i++)
-		used += (size_t)snprintf(text + used, sizeof text - used, "hidden=%s\n", s->hidden[i]);
+		append_text(text, cap, &used, "default=%s\n", s->default_key);
+	for (int i = 0; i < s->hidden_count; i++)
+		append_text(text, cap, &used, "hidden=%s\n", s->hidden[i]);
+	append_text(text, cap, &used, "menu=%s\nremember=%d\n", s->is_hidden_menu ? "hidden" : "shown",
+		    s->is_remembered != 0);
+	for (int i = 0; i < s->tweak_count; i++)
+		save_tweak_lines(text, cap, &used, &s->tweaks[i]);
+	for (int i = 0; i < s->order_count; i++)
+		append_text(text, cap, &used, "order=%s\n", s->order[i]);
 	snprintf(path, sizeof path, "%s/" SETTINGS_FILE, dir);
-	return save_text_file(path, text);
+	int failed = save_text_file(path, text);
+	free(text);
+	return failed;
 }
 
 /* ---- reading what a menu shows ---------------------------------------------------------- */
@@ -321,6 +620,14 @@ static void read_entry_folder(const char *text, char *out, size_t cap)
 	snprintf(out, cap, "%.*s", end && end > start ? (int)(end - start) : 0, end && end > start ? start : "");
 }
 
+/* The kernel arguments: what follows the kernel path on the first "linux" line. */
+static void read_entry_cmdline(const char *text, char *out, size_t cap)
+{
+	const char *line = strstr(text, "    linux /");
+	const char *args = line ? strchr(line + 11, ' ') : NULL;
+	snprintf(out, cap, "%.*s", args ? (int)strcspn(args + 1, "\r\n") : 0, args ? args + 1 : "");
+}
+
 int list_menu_installs(const char *dir, struct menu_install *out, int max)
 {
 	char ids[MAX_ENTRIES][64], *text = malloc(ENTRY_MAX);
@@ -331,6 +638,7 @@ int list_menu_installs(const char *dir, struct menu_install *out, int max)
 		snprintf(out[n].id, sizeof out[n].id, "%s", ids[i]);
 		read_quoted(text, out[n].title, sizeof out[n].title);
 		read_entry_folder(text, out[n].folder, sizeof out[n].folder);
+		read_entry_cmdline(text, out[n].cmdline, sizeof out[n].cmdline);
 		n++;
 	}
 	free(text);

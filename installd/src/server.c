@@ -718,7 +718,7 @@ static void send_boot_entry(const struct request *q, const struct boot_entry *e)
 	struct line l;
 	line_begin(&l, "ENTRY");
 	line_add(&l, "key", e->key);
-	line_add(&l, "kind", KINDS[e->is_install != 0]);
+	line_add(&l, "kind", e->is_copy ? "copy" : KINDS[e->is_install != 0]);
 	line_add(&l, "title", e->title);
 	line_add(&l, "id", e->id);
 	line_add(&l, "part", e->part);
@@ -728,6 +728,11 @@ static void send_boot_entry(const struct request *q, const struct boot_entry *e)
 	line_add_u64(&l, "hidden", (unsigned long long)e->is_hidden);
 	line_add_u64(&l, "default", (unsigned long long)e->is_default);
 	line_add_u64(&l, "in_menu", (unsigned long long)(e->is_in_menu || !e->is_install));
+	line_add_u64(&l, "copy", (unsigned long long)e->is_copy);
+	line_add(&l, "base", e->base);
+	line_add(&l, "name", e->name);
+	line_add(&l, "params", e->params);
+	line_add(&l, "cmdline", e->cmdline);
 	send_line(q, &l);
 }
 
@@ -741,6 +746,8 @@ static const char *handle_boot_menu(const struct request *q)
 	line_begin(&l, "MENU");
 	line_add_u64(&l, "menus", (unsigned long long)m->scan.place_count);
 	line_add_u64(&l, "timeout", (unsigned long long)m->settings.timeout);
+	line_add_u64(&l, "hide_menu", (unsigned long long)(m->settings.is_hidden_menu != 0));
+	line_add_u64(&l, "remember", (unsigned long long)(m->settings.is_remembered != 0));
 	send_line(q, &l);
 	for (int i = 0; i < m->count; i++)
 		send_boot_entry(q, &m->entries[i]);
@@ -770,18 +777,31 @@ static const char *run_menu_change(const struct request *q, menu_change change)
 /* Only what the menu lists can start by default: an install that lost its entry is not there. */
 static int is_choosable(const struct boot_entry *e) { return e && (!e->is_install || e->is_in_menu); }
 
+/* 0 or 1 in field name: -1 when it is not there, -2 when it is something else. */
+static int find_flag_field(const struct msg *m, const char *name)
+{
+	const char *v = find_field(m, name);
+	if (!v)
+		return -1;
+	return strspn(v, "01") == 1 && !v[1] ? *v - '0' : -2;
+}
+
 static const char *change_choice(const struct request *q, const struct boot_menu *m, struct menu_settings *s)
 {
 	const char *key = find_field(q->m, "default");
 	unsigned long long timeout = 0;
 	int has_timeout = !find_u64(q->m, "timeout", &timeout);
-	if (!key && !has_timeout)
+	int hide = find_flag_field(q->m, "hide_menu"), remember = find_flag_field(q->m, "remember");
+	if (!key && !has_timeout && hide == -1 && remember == -1)
 		return "bad_request";
-	if ((key && !is_choosable(find_boot_entry(m, key))) || (has_timeout && (!timeout || timeout > MAX_TIMEOUT)))
+	if ((key && !is_choosable(find_boot_entry(m, key))) || (has_timeout && (!timeout || timeout > MAX_TIMEOUT)) ||
+	    hide == -2 || remember == -2)
 		return "bad_request";
 	if (key)
 		apply_default_entry(s, key);
 	s->timeout = has_timeout ? (int)timeout : s->timeout;
+	s->is_hidden_menu = hide >= 0 ? hide : s->is_hidden_menu;
+	s->is_remembered = remember >= 0 ? remember : s->is_remembered;
 	return NULL;
 }
 
@@ -801,6 +821,74 @@ static const char *change_hidden(const struct request *q, const struct boot_menu
 }
 
 static const char *handle_hide_boot_entry(const struct request *q) { return run_menu_change(q, change_hidden); }
+
+/* A title or arguments typed by the person reach grub.cfg: only what GRUB reads as plain text gets through. */
+static const char *check_entry_texts(const char *name, const char *params)
+{
+	int is_name_ok = !name || !*name || is_valid_entry_title(name);
+	int is_params_ok = !params || is_valid_entry_params(params);
+	return is_name_ok && is_params_ok ? NULL : "bad_request";
+}
+
+/* Arguments only go to an entry that starts a kernel: an install or a copy. */
+static int has_kernel_line(const struct boot_entry *e) { return e->is_install || e->is_copy; }
+
+static const char *change_entry(const struct request *q, const struct boot_menu *m, struct menu_settings *s)
+{
+	const char *key = find_field(q->m, "key"), *name = find_field(q->m, "name"), *params = find_field(q->m, "params");
+	const struct boot_entry *e = key ? find_boot_entry(m, key) : NULL;
+	const char *error = check_entry_texts(name, params);
+	if (!e || (!name && !params) || error || (params && *params && !has_kernel_line(e)))
+		return "bad_request";
+	/* A copy's title is its name: it cannot be empty. */
+	if (e->is_copy && name && !*name)
+		return "bad_request";
+	return apply_entry_tweak(s, key, name, params) ? "menu_failed" : NULL;
+}
+
+static const char *handle_set_boot_entry(const struct request *q) { return run_menu_change(q, change_entry); }
+
+static const char *change_add_copy(const struct request *q, const struct boot_menu *m, struct menu_settings *s)
+{
+	const char *base = find_field(q->m, "base"), *name = find_field(q->m, "name"), *params = find_field(q->m, "params");
+	const struct boot_entry *e = base ? find_boot_entry(m, base) : NULL;
+	char key[MENU_KEY_MAX];
+	if (!e || !e->is_install || !e->is_in_menu || !name || !*name || check_entry_texts(name, params))
+		return "bad_request";
+	if (apply_entry_copy(s, base, name, params ? params : "", key, sizeof key))
+		return "menu_failed";
+	line_add(q->ok, "key", key);
+	return NULL;
+}
+
+static const char *handle_add_boot_copy(const struct request *q) { return run_menu_change(q, change_add_copy); }
+
+static const char *change_drop_copy(const struct request *q, const struct boot_menu *m, struct menu_settings *s)
+{
+	const char *key = find_field(q->m, "key");
+	const struct boot_entry *e = key ? find_boot_entry(m, key) : NULL;
+	if (!e || !e->is_copy)
+		return "bad_request";
+	drop_entry_copy(s, key);
+	return NULL;
+}
+
+static const char *handle_remove_boot_copy(const struct request *q) { return run_menu_change(q, change_drop_copy); }
+
+/* The whole order is kept, so a later install or copy lands after the entries the person placed. */
+static const char *change_order(const struct request *q, const struct boot_menu *m, struct menu_settings *s)
+{
+	const char *key = find_field(q->m, "key"), *keys[MAX_BOOT_ENTRIES];
+	unsigned long long to = 0;
+	if (!key || !find_boot_entry(m, key) || find_u64(q->m, "to", &to) || to >= MAX_ORDER || m->count > MAX_ORDER)
+		return "bad_request";
+	for (int i = 0; i < m->count; i++)
+		keys[i] = m->entries[i].key;
+	apply_entry_move(s, keys, m->count, key, (int)to);
+	return NULL;
+}
+
+static const char *handle_set_boot_order(const struct request *q) { return run_menu_change(q, change_order); }
 
 /* Its folder is gone (or on a disk that cannot be read now): only the menu entry goes. */
 static const char *forget_install(const struct request *q, const struct boot_entry *e)
@@ -864,7 +952,9 @@ static const struct {
 	{ "PATCHES", handle_patches },	 { "REMOVE_PATCH", handle_remove_patch },
 	{ "ADDONS", handle_addons },	 { "REMOVE_ADDON", handle_remove_addon },
 	{ "BOOT_MENU", handle_boot_menu }, { "SET_BOOT_MENU", handle_set_boot_menu },
-	{ "HIDE_BOOT_ENTRY", handle_hide_boot_entry }, { "REMOVE_INSTALL", handle_remove_install },
+	{ "HIDE_BOOT_ENTRY", handle_hide_boot_entry },
+	{ "SET_BOOT_ENTRY", handle_set_boot_entry }, { "ADD_BOOT_COPY", handle_add_boot_copy },
+	{ "REMOVE_BOOT_COPY", handle_remove_boot_copy }, { "SET_BOOT_ORDER", handle_set_boot_order }, { "REMOVE_INSTALL", handle_remove_install },
 };
 
 static const char *dispatch(const struct request *q)

@@ -110,7 +110,7 @@ Every menu directory (EFI/LineageOS, pc-grub)
                                  and adb over the network (androidboot.pc.adb=1: a root shell from the PC itself
                                  through adb connect 127.0.0.1:5555)
     grub.cfg                     rebuilt from all entries + the other systems found + (UEFI) firmware settings
-    boot-menu.conf               the startup menu page's choices (timeout=, default=<id>, hidden=<id> lines),
+    boot-menu.conf               the startup menu page's choices (timeout=, default=<id>, hidden=<id>, menu=, remember=, title=, params=, copy= and order= lines),
                                  written into every menu directory; a new menu directory gets a copy
 ```
 
@@ -231,9 +231,13 @@ data lines, then `OK` or `ERR code=<error>`.
 | `REMOVE_PATCH name=` | none: `OK reboot=1` | deletes the patch (it stops at the next boot) and puts back `kernel.old`/`initrd.old.img` when it replaced them and no other patch did; `bad_request` for an unknown name |
 | `ADDONS` | `ADDON name= title= version= size= bundled=` | the add-ons laid over the system at boot (`addons/*.img`), in name order; `bundled=1`: the installer wrote it (no json next to it, or `google`/`none`), so it cannot be removed here |
 | `REMOVE_ADDON name=` | none: `OK reboot=1` | deletes the add-on (it stops at the next boot); `bad_request` for an unknown or bundled one |
-| `BOOT_MENU` | `MENU menus= timeout=`, then `ENTRY key= kind=lineage/other title= id= part= folder= found= running= hidden= default= in_menu=` | the startup menu: `menus` counts the menu directories (0: no menu of ours), each install of the menus and each one found on a disk (`found=0`: its folder is gone, `in_menu=0`: it has no entry), then the other systems; `default=1` on what `grub.cfg` starts |
-| `SET_BOOT_MENU default= timeout=` | none | either field or both: the entry started by default (one with `in_menu=1`; it is shown again if hidden) and the seconds the menu waits (1 to 300); `bad_request` otherwise, `no_menu` without a menu |
+| `BOOT_MENU` | `MENU menus= timeout= hide_menu= remember=`, then `ENTRY key= kind=lineage/other/copy title= id= part= folder= found= running= hidden= default= in_menu= copy= base= name= params= cmdline=` | the startup menu: `menus` counts the menu directories (0: no menu of ours), each install of the menus and each one found on a disk (`found=0`: its folder is gone, `in_menu=0`: it has no entry), then the other systems and the copies, in the order the person chose; `default=1` on what `grub.cfg` starts; `name`: the title the person gave it, `params`: the kernel parameters they added, `cmdline`: the install's own parameters, `base`: the install a copy starts from; `hide_menu=1`: only Esc shows the menu, `remember=1`: the last system started is the next default |
+| `SET_BOOT_MENU default= timeout= hide_menu=0/1 remember=0/1` | none | any of the fields: the entry started by default (one with `in_menu=1`; it is shown again if hidden) and the seconds the menu waits (1 to 300); `bad_request` otherwise, `no_menu` without a menu |
 | `HIDE_BOOT_ENTRY key= hidden=0/1` | none | hides an entry from every menu or shows it again; hiding the default entry drops that choice; `running_system` for the running install |
+| `SET_BOOT_ENTRY key= name= params=` | none | the menu title and the extra kernel parameters of an entry (`name` of any entry, `params` of an install or a copy); an empty value clears it; printable text without quotes, `$`, backslash, backtick, braces, `;`, `|`, `&`, `<`, `>`, `#`, parentheses (`bad_request`) |
+| `ADD_BOOT_COPY base= name= params=` | `OK key=copy-N` | a copy of the install entry `base` with its own title and parameters (`bad_request` unless `base` is an install in the menu); `menu_failed` when the table is full |
+| `REMOVE_BOOT_COPY key=` | none | removes a copy; `bad_request` for any other entry |
+| `SET_BOOT_ORDER key= to=` | none | moves the entry to position `to` (0 is first) of the menu; the whole order is kept |
 | `REMOVE_INSTALL id=` | `PROGRESS step=prepare/remove/boot/finish percent=` | removes the install with that id like `UNINSTALL`, found by its `install-<id>.id`; when its folder was not found, only its entries leave the menus. `running_system` for the running install, `not_installed` for an unknown id |
 
 `(+fd)`: the package's file descriptor travels with the line (`SCM_RIGHTS`); pc-installd closes it after the

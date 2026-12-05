@@ -13,7 +13,7 @@
   a whole grub.cfg for one install. Tests run menus through `grub2-script-check`; `tools/bios_boot_test.sh` boots
   the BIOS code in QEMU (128 MiB).
 - The startup menu page's choices (default entry, timeout, hidden entries) live in `boot-menu.conf` in every menu
-  directory and `rebuild_menu` applies them on every rebuild; never write `set default=`/`set timeout=` elsewhere.
+  directory and `rebuild_menu` applies them on every rebuild (also `menu=`/`remember=` lines, `title=`/`params=`/`copy=` per entry key and `order=`; copies are `copy-N` blocks cut from their install's entry, remembered default is `grubenv` next to grub.cfg); never write `set default=`/`set timeout=` elsewhere.
   Entry ids: `lineage-<id>`, `other-<hash>` (`grubcfg.c`). The running install's partition is scanned read-write
   (`scan_machine_with`): the kernel refuses a second read-only mount of it.
 - Secure Boot (README, "Secure Boot"): never assume a key; the `.der` always comes from the live source (each

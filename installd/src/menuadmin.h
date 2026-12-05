@@ -9,7 +9,7 @@
 #include "source.h"
 #include "sysops.h"
 
-#define MAX_BOOT_ENTRIES (MAX_MENU_INSTALLS + 2 * MAX_OTHERS)
+#define MAX_BOOT_ENTRIES (MAX_MENU_INSTALLS + 2 * MAX_OTHERS + MAX_TWEAKS)
 
 struct menu_admin {
 	const struct sys_env *env;
@@ -29,6 +29,11 @@ struct boot_entry {
 	char folder[128];
 	int is_running, is_hidden, is_default;
 	int is_in_menu; /* an install found on a disk may have lost its entry */
+	int is_copy;    /* added by the person: a copy of the install entry base */
+	char base[MENU_KEY_MAX];
+	char name[TWEAK_TITLE_MAX];     /* the title the person gave it; empty: title */
+	char params[TWEAK_PARAMS_MAX];  /* the kernel arguments the person added */
+	char cmdline[400];              /* the install's own kernel arguments (a copy: its base's) */
 };
 
 struct boot_menu {

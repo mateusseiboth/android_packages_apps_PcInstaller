@@ -54,6 +54,7 @@ static void add_menu_installs(struct boot_menu *m, const struct menu_reading *r)
 		if (!e)
 			continue;
 		e->is_in_menu = 1;
+		snprintf(e->cmdline, sizeof e->cmdline, "%s", r->installs[i].cmdline);
 		/* Only the folder search uses it: the entry came from a disk. */
 		if (is_valid_folder(r->installs[i].folder))
 			snprintf(e->folder, sizeof e->folder, "%s", r->installs[i].folder);
@@ -183,6 +184,52 @@ static void mark_state(const struct menu_admin *a, struct boot_menu *m, const ch
 	}
 }
 
+static const char *find_cmdline(const struct boot_menu *m, const char *key)
+{
+	const struct boot_entry *e = find_boot_entry(m, key);
+	return e ? e->cmdline : "";
+}
+
+/* The copies the person added are entries of the menu too. */
+static void add_copies(struct boot_menu *m)
+{
+	for (int i = 0; i < m->settings.tweak_count; i++) {
+		const struct entry_tweak *t = &m->settings.tweaks[i];
+		if (!*t->base || !find_entry(m, t->base))
+			continue;
+		struct boot_entry *e = add_entry(m, t->key, t->title);
+		if (!e)
+			continue;
+		e->is_copy = e->is_in_menu = 1;
+		snprintf(e->base, sizeof e->base, "%s", t->base);
+		snprintf(e->cmdline, sizeof e->cmdline, "%s", find_cmdline(m, t->base));
+	}
+}
+
+static void mark_tweaks(struct boot_menu *m)
+{
+	for (int i = 0; i < m->count; i++) {
+		const struct entry_tweak *t = find_entry_tweak(&m->settings, m->entries[i].key);
+		if (!t)
+			continue;
+		snprintf(m->entries[i].params, sizeof m->entries[i].params, "%s", t->params);
+		if (!m->entries[i].is_copy)
+			snprintf(m->entries[i].name, sizeof m->entries[i].name, "%s", t->title);
+	}
+}
+
+/* The person's order, as grub.cfg lists it; entries without a place keep theirs, after the others. */
+static void sort_entries(struct boot_menu *m)
+{
+	for (int i = 1; i < m->count; i++)
+		for (int j = i; j > 0 && find_order_index(&m->settings, m->entries[j - 1].key) >
+					 find_order_index(&m->settings, m->entries[j].key); j--) {
+			struct boot_entry tmp = m->entries[j];
+			m->entries[j] = m->entries[j - 1];
+			m->entries[j - 1] = tmp;
+		}
+}
+
 int read_boot_menu(const struct menu_admin *a, struct boot_menu *out)
 {
 	struct menu_reading *r = malloc(sizeof *r);
@@ -198,7 +245,10 @@ int read_boot_menu(const struct menu_admin *a, struct boot_menu *out)
 		add_others(out, out->scan.efi, out->scan.efi_count);
 	if (has_menu_kind(&out->scan, 0))
 		add_others(out, out->scan.bios, out->scan.bios_count);
+	add_copies(out);
+	mark_tweaks(out);
 	mark_state(a, out, r->default_key);
+	sort_entries(out);
 	free(r);
 	return has_menus ? 0 : -1;
 }

@@ -159,7 +159,21 @@ data class BootEntry(
     val isDefault: Boolean = false,
     /** An install found on a disk can be missing from the menu (an install that stopped half-way). */
     val isInMenu: Boolean = true,
+    /** Added by the person: a copy of the install entry [base], with its own title and arguments. */
+    val isCopy: Boolean = false,
+    val base: String = "",
+    /** The title the person gave it (empty: [title]) and the kernel arguments they added. */
+    val name: String = "",
+    val params: String = "",
+    /** The install's own kernel arguments, for reference. */
+    val cmdline: String = "",
 ) {
+    /** What the menu shows. */
+    val shownTitle: String get() = name.ifEmpty { title }
+    /** Only an entry that starts a kernel takes arguments. */
+    val takesParams: Boolean get() = isInstall || isCopy
+    /** A copy can be added only from an install that is in the menu. */
+    val canBeCopied: Boolean get() = isInstall && isInMenu
     /** pc-installd refuses the running install; removing one whose folder is gone only drops its entry. */
     val isRemovable: Boolean get() = isInstall && !isRunning
     val canBeDefault: Boolean get() = isInMenu && !isDefault && !isHidden
@@ -168,7 +182,15 @@ data class BootEntry(
 }
 
 /** menus: how many menu directories pc-installd found (0: no LineageOS menu on this computer). */
-data class BootMenu(val menus: Int, val timeout: Int, val entries: List<BootEntry>)
+data class BootMenu(
+    val menus: Int,
+    val timeout: Int,
+    val entries: List<BootEntry>,
+    /** The menu shows only on Esc or Shift. */
+    val isMenuHidden: Boolean = false,
+    /** The entry started last is the default of the next start. */
+    val isLastChoiceRemembered: Boolean = false,
+)
 
 /** The daemon's error codes (README, "Errors"), plus the client's own. */
 enum class InstallError(val code: String) {
