@@ -129,6 +129,9 @@
     <string name="patch_remove_body">Depois, reinicie o computador para concluir a remoção.</string>
     <string name="addons_section">Complementos</string>
     <string name="addons_none">Nenhum complemento adicionado.</string>
+    <string name="addons_online_hint">Toque em Procurar atualizações para ver os complementos do projeto.</string>
+    <string name="addon_install">Instalar</string>
+    <string name="addon_update">Atualizar</string>
     <string name="addon_add">Adicionar um complemento</string>
     <string name="addon_bundled">Veio com a instalação</string>
     <string name="addon_remove_title">Remover o complemento %1$s?</string>

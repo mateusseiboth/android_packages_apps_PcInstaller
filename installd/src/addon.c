@@ -172,6 +172,10 @@ static int read_addon_json(const char *text, size_t len, struct addon_zip *z)
 	    copy_key(text, t, "title", z->title, sizeof z->title))
 		return -1;
 	clean_title(z->title);
+	/* The version is optional and compared by the app as text: an unreadable one counts as none. */
+	if (copy_key(text, t, "version", z->version, sizeof z->version))
+		z->version[0] = '\0';
+	clean_title(z->version);
 	if (!*z->title)
 		snprintf(z->title, sizeof z->title, "%s", z->name);
 	return 0;
@@ -278,6 +282,8 @@ static int read_sidecar(const struct addon_run *r, const char *file, struct addo
 		return 0;
 	int ok = parse_json((const char *)data, len, t, JSON_TOKENS) >= 1 && t[0].type == JSON_OBJECT &&
 		 !copy_key((const char *)data, t, "title", out->title, sizeof out->title);
+	if (ok && copy_key((const char *)data, t, "version", out->version, sizeof out->version))
+		out->version[0] = '\0';
 	free(data);
 	return ok;
 }
@@ -289,6 +295,7 @@ static void fill_file(const struct addon_run *r, const char *file, struct addon_
 	snprintf(out->file, sizeof out->file, "%s", file);
 	out->prefix = split_file_name(file, out->info.name, sizeof out->info.name);
 	snprintf(out->info.title, sizeof out->info.title, "%s", out->info.name);
+	out->info.version[0] = '\0';
 	out->info.is_bundled = !read_sidecar(r, file, &out->info) || is_kept_name(out->info.name);
 	build_path(r, file, path, sizeof path);
 	out->info.size = !lstat(path, &st) ? (unsigned long long)st.st_size : 0;
@@ -364,8 +371,9 @@ static const char *copy_image(const struct addon_zip *z, const char *tmp, instal
 
 static int save_sidecar(const struct addon_run *r, const char *stem, const struct addon_zip *z)
 {
-	char text[ADDON_TITLE_MAX + ADDON_NAME_MAX + 64], file[NAME_MAX + 8], path[PATH_MAX];
-	snprintf(text, sizeof text, "{\n  \"name\": \"%s\",\n  \"title\": \"%s\"\n}\n", z->name, z->title);
+	char text[ADDON_TITLE_MAX + ADDON_NAME_MAX + ADDON_VERSION_MAX + 80], file[NAME_MAX + 8], path[PATH_MAX];
+	snprintf(text, sizeof text, "{\n  \"name\": \"%s\",\n  \"title\": \"%s\",\n  \"version\": \"%s\"\n}\n", z->name,
+		 z->title, z->version);
 	snprintf(file, sizeof file, "%s.json", stem);
 	build_path(r, file, path, sizeof path);
 	return save_text_file(path, text);

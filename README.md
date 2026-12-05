@@ -30,6 +30,11 @@ the device tree only adds both to `PRODUCT_PACKAGES`.
     received and total size, speed over the last seconds and time left, checks size and sha256 over the whole
     file, and goes on as a picked file. Otherwise: "Your system is up to date.", or a plain message when the
     list or the download cannot be reached.
+  - **Add-ons online:** the same list has an `addons` array. After "Check for updates", the Add-ons card offers
+    the entries that are not installed, or installed with an older `version` (an installed add-on that has no
+    version is left alone), skipping those whose `flavors` do not include the running edition. Install or Update
+    downloads the zip like an update, checks its size and sha256, and goes on as a picked add-on file. `title`
+    and `description` are a text or an object per language (`{"en": "...", "pt": "..."}`).
     - **Resume:** a download that stopped (network error, Cancel, app closed) continues from the bytes already
       saved with a `Range` request when the server answers 206, and starts over on 200 (or after 416). Only
       the same package resumes (same url and sha256); a file that fails the final check is deleted.
@@ -224,7 +229,7 @@ data lines, then `OK` or `ERR code=<error>`.
 | `APPLY_PACKAGE locale=` (+fd) | `PROGRESS step= percent=`, then `OK reboot=1` | stages the update (next boot) or applies the patch |
 | `PATCHES` | `PATCH name= version= description= kernel= initrd=` | the applied patches, in name order |
 | `REMOVE_PATCH name=` | none: `OK reboot=1` | deletes the patch (it stops at the next boot) and puts back `kernel.old`/`initrd.old.img` when it replaced them and no other patch did; `bad_request` for an unknown name |
-| `ADDONS` | `ADDON name= title= size= bundled=` | the add-ons laid over the system at boot (`addons/*.img`), in name order; `bundled=1`: the installer wrote it (no json next to it, or `google`/`none`), so it cannot be removed here |
+| `ADDONS` | `ADDON name= title= version= size= bundled=` | the add-ons laid over the system at boot (`addons/*.img`), in name order; `bundled=1`: the installer wrote it (no json next to it, or `google`/`none`), so it cannot be removed here |
 | `REMOVE_ADDON name=` | none: `OK reboot=1` | deletes the add-on (it stops at the next boot); `bad_request` for an unknown or bundled one |
 | `BOOT_MENU` | `MENU menus= timeout=`, then `ENTRY key= kind=lineage/other title= id= part= folder= found= running= hidden= default= in_menu=` | the startup menu: `menus` counts the menu directories (0: no menu of ours), each install of the menus and each one found on a disk (`found=0`: its folder is gone, `in_menu=0`: it has no entry), then the other systems; `default=1` on what `grub.cfg` starts |
 | `SET_BOOT_MENU default= timeout=` | none | either field or both: the entry started by default (one with `in_menu=1`; it is shown again if hidden) and the seconds the menu waits (1 to 300); `bad_request` otherwise, `no_menu` without a menu |
@@ -236,7 +241,7 @@ command. The four package commands are specified in `device/pc/pc_x86_64/docs/UP
 errors with `ERR code=` like every other command (the app also accepts `ERROR code=`). `PACKAGE_INFO` and `APPLY_PACKAGE` also take an add-on zip (`addon.img` and `addon.json` stored without
 compression, as `device/pc/pc_x86_64/addons/make_addon.py` writes it), told by its first bytes: `PACKAGE_INFO` answers
 `OK type=addon name= description=<title> size=`, and `APPLY_PACKAGE` writes `addons/<NN>-<name>.img` (NN above every
-existing one, or the same file when the name is already there) with a `.json` next to it, then `OK reboot=1`. An add-on
+existing one, or the same file when the name is already there) with a `.json` next to it (name, title and the optional `version` of `addon.json`; `ADDONS` reports it, empty when there is none), then `OK reboot=1`. An add-on
 is not signed: `bad_package` unless `addon.json` says format 1, Android 17, arch x86_64 and a name of `a-z0-9-`, and the
 image is ext4; `bad_request` for the names `google` and `none`. Updates keep `addons/`.
 `PACKAGE_INFO` reads the

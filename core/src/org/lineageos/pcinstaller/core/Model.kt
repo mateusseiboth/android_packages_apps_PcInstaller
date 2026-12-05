@@ -139,6 +139,8 @@ data class Addon(
     val title: String,
     val size: Long,
     val isBundled: Boolean,
+    /** From the add-on's own addon.json; empty for one added without a version. */
+    val version: String = "",
 )
 
 /** One entry of the startup menu (BOOT_MENU): a LineageOS install, or another system the menu starts. */

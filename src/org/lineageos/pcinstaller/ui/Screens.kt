@@ -70,6 +70,8 @@ import org.lineageos.pcinstaller.core.PackageType
 import org.lineageos.pcinstaller.core.Partition
 import org.lineageos.pcinstaller.core.Addon
 import org.lineageos.pcinstaller.core.Patch
+import org.lineageos.pcinstaller.core.pickLanguage
+import java.util.Locale
 import org.lineageos.pcinstaller.core.SystemForm
 import org.lineageos.pcinstaller.core.Task
 
@@ -561,6 +563,7 @@ fun UpdateHomeScreen(state: FlowState, busy: Boolean, actions: Actions) {
 
         ContentCard(title = stringResource(R.string.addons_section), icon = Icons.Rounded.Extension, accent = Accent.TERTIARY) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                AddonOffers(state.offer, busy, actions)
                 state.addons.forEach { AddonTile(it, busy, actions) }
                 if (state.addons.isEmpty()) Hint(stringResource(R.string.addons_none))
                 OutlinedButton(onClick = actions.pickPackage, enabled = !busy) { Text(stringResource(R.string.addon_add)) }
@@ -611,8 +614,27 @@ private fun OfferList(offer: Offer, busy: Boolean, actions: Actions) {
     }
 }
 
+/** The add-ons the online list offers for this system (after Check for updates); nothing to say until it was asked. */
 @Composable
-private fun OfferTile(icon: ImageVector, title: String, body: String?, details: String, busy: Boolean, onDownload: () -> Unit) {
+private fun AddonOffers(offer: Offer?, busy: Boolean, actions: Actions) {
+    val context = LocalContext.current
+    val language = Locale.getDefault().language
+    if (offer == null) return Hint(stringResource(R.string.addons_online_hint))
+    offer.addons.forEach {
+        val addon = it.addon
+        val label = if (it.isUpdate) R.string.addon_update else R.string.addon_install
+        OfferTile(Icons.Rounded.Extension, pickLanguage(addon.title, language).ifEmpty { addon.name },
+            pickLanguage(addon.description, language).ifEmpty { null },
+            stringResource(R.string.offer_details, addon.version, Texts.bytes(context, addon.size)), busy,
+            stringResource(label)) { actions.download(addon.toEntry(language)) }
+    }
+}
+
+@Composable
+private fun OfferTile(
+    icon: ImageVector, title: String, body: String?, details: String, busy: Boolean,
+    buttonLabel: String = stringResource(R.string.offer_download), onDownload: () -> Unit,
+) {
     ActionTile(isSelected = true) {
         IconTile(icon, Accent.PRIMARY, size = 44.dp)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -620,7 +642,7 @@ private fun OfferTile(icon: ImageVector, title: String, body: String?, details: 
             body?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
             Text(details, style = MaterialTheme.typography.bodySmall)
         }
-        Button(onClick = onDownload, enabled = !busy) { Text(stringResource(R.string.offer_download)) }
+        Button(onClick = onDownload, enabled = !busy) { Text(buttonLabel) }
     }
 }
 

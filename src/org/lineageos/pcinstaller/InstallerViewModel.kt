@@ -108,7 +108,7 @@ class InstallerViewModel(application: Application) : AndroidViewModel(applicatio
         val running = state.value.running ?: return
         runTask {
             OnlineUpdates.fetchCatalog().fold(
-                { FlowEvent.OfferFound(Updates.findOffer(it, running, state.value.patches)) },
+                { FlowEvent.OfferFound(Updates.findOffer(it, running, state.value.patches, state.value.addons)) },
                 FlowEvent::OfferFailed,
             )
         }

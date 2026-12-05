@@ -162,6 +162,7 @@ private fun Message.toPatch() = Patch(
 
 private fun Message.toAddon() = Addon(
     this["name"].orEmpty(), this["title"].orEmpty(), long("size"), isBundled = flag("bundled"),
+    version = this["version"].orEmpty(),
 )
 
 private fun List<Message>.toBootMenu(): BootMenu {

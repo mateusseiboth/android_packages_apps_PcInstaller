@@ -7,6 +7,7 @@ import android.util.JsonReader
 import android.util.JsonToken
 import java.io.StringReader
 import org.lineageos.pcinstaller.core.Catalog
+import org.lineageos.pcinstaller.core.CatalogAddon
 import org.lineageos.pcinstaller.core.CatalogEntry
 import org.lineageos.pcinstaller.core.DaemonResult
 import org.lineageos.pcinstaller.core.InstallError
@@ -36,7 +37,25 @@ object OnlineUpdates {
         return Catalog(
             updates = updates.entries.associate { (flavor, entry) -> flavor as String to parseEntry(entry as Map<*, *>) },
             patches = patches.map { parseEntry(it as Map<*, *>) },
+            addons = (json["addons"] as? List<*> ?: emptyList<Any>()).map { parseAddon(it as Map<*, *>) },
         )
+    }
+
+    private fun parseAddon(json: Map<*, *>): CatalogAddon {
+        fun text(key: String) = json[key]?.toString().orEmpty().trim()
+        return CatalogAddon(
+            name = text("name"), title = readTexts(json["title"]), description = readTexts(json["description"]),
+            version = text("version"), url = text("url"), size = text("size").toLongOrNull() ?: 0,
+            sha256 = text("sha256").lowercase(),
+            flavors = (json["flavors"] as? List<*>).orEmpty().map { it.toString().trim() },
+        )
+    }
+
+    /** A text per language ({"en": "...", "pt": "..."}) or one text for every language. */
+    private fun readTexts(value: Any?): Map<String, String> = when (value) {
+        is Map<*, *> -> value.entries.associate { (k, v) -> k.toString() to v.toString().trim() }
+        null -> emptyMap()
+        else -> mapOf("en" to value.toString().trim())
     }
 
     private fun parseEntry(json: Map<*, *>): CatalogEntry {

@@ -12,6 +12,7 @@
 #define ADDONS_DIR "addons"
 #define ADDON_NAME_MAX 48
 #define ADDON_TITLE_MAX 96
+#define ADDON_VERSION_MAX 32
 
 /* The zip's addon.img and addon.json, found and checked; the fd stays the caller's. */
 struct addon_zip {
@@ -19,11 +20,13 @@ struct addon_zip {
 	unsigned long long image_offset, image_size;
 	char name[ADDON_NAME_MAX + 1];
 	char title[ADDON_TITLE_MAX + 1];
+	char version[ADDON_VERSION_MAX + 1]; /* addon.json "version", optional: empty when it has none */
 };
 
 struct addon_info {
 	char name[ADDON_NAME_MAX + 1];
 	char title[ADDON_TITLE_MAX + 1];
+	char version[ADDON_VERSION_MAX + 1]; /* from the json next to the image; empty for old ones */
 	unsigned long long size;
 	int is_bundled;
 };

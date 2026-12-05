@@ -130,6 +130,9 @@
     <string name="patch_remove_body">Restart the computer afterwards to finish removing it.</string>
     <string name="addons_section">Add-ons</string>
     <string name="addons_none">No add-ons added.</string>
+    <string name="addons_online_hint">Tap Check for updates to see add-ons from the project.</string>
+    <string name="addon_install">Install</string>
+    <string name="addon_update">Update</string>
     <string name="addon_add">Add an add-on</string>
     <string name="addon_bundled">Came with the install</string>
     <string name="addon_remove_title">Remove the add-on %1$s?</string>
