@@ -86,6 +86,11 @@ the device tree only adds both to `PRODUCT_PACKAGES`.
     update-locale                the app's language for pc-init's update screen
     patches/NAME.img, NAME.json  a patch's overlay image and manifest (plus replaced_kernel/replaced_initrd)
 
+`data.img` is made with ext4's `encrypt` and `verity` features: new data is encrypted (file-based encryption, each
+person's files protected by their PIN or password) as soon as the system starts on it. A `userdata/` folder is
+encrypted only when the file system it sits on has the `encrypt` feature, and data kept from an earlier install
+stays as it was (see the device README, "Data encryption").
+
 UEFI
 <ESP>/EFI/LineageOS/shimx64.efi  shim, signed by Microsoft (from the live ISO)
 <ESP>/EFI/LineageOS/mmx64.efi    MokManager, which shim starts to enroll a key

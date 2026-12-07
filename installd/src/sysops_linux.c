@@ -98,9 +98,11 @@ static int linux_make_ext4(const struct sys_env *env, const char *image)
 {
 	pid_t pid = fork();
 	if (pid == 0) {
-		/* fs-verity on Android's data: apps are installed with verified files (#123). */
-		execlp(env->mke2fs, env->mke2fs, "-q", "-F", "-t", "ext4", "-b", "4096", "-O", "verity", "-L", "data", image,
-		       (char *)NULL);
+		/* fs-verity on Android's data: apps are installed with verified files (#123). encrypt: the data holds
+		 * encrypted files (file-based encryption, protected by each person's PIN or password, #186); the system turns
+		 * it on for new data only (device/pc/pc_x86_64 rootdir/pc-crypto.sh). */
+		execlp(env->mke2fs, env->mke2fs, "-q", "-F", "-t", "ext4", "-b", "4096", "-O", "verity,encrypt", "-L", "data",
+		       image, (char *)NULL);
 		_exit(127);
 	}
 	int status = 0;
