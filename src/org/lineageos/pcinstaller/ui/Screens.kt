@@ -340,7 +340,9 @@ fun FormsScreen(state: FlowState, busy: Boolean, actions: Actions) {
                         selected = state.data == form, allowed = form in dataForms) { actions.chooseData(form) }
                 }
                 if (state.data == DataForm.IMAGE) DataSizeSlider(state, actions)
-                if (state.data != DataForm.KEEP) {
+                // Hidden until the boot with file-based encryption is fixed and tested (#184: an encrypted
+                // install boot-looped); state.encrypt stays false, so nothing asks pc-installd to encrypt.
+                if (ENCRYPT_OFFERED && state.data != DataForm.KEEP) {
                     SwitchRow(stringResource(R.string.data_encrypt), stringResource(R.string.data_encrypt_body),
                         state.encrypt, !busy, actions.chooseEncrypt)
                 }
@@ -1128,3 +1130,5 @@ fun FailedScreen(state: FlowState, actions: Actions) {
         actions = { Button(onClick = actions.start) { Text(stringResource(R.string.failed_retry)) } },
     )
 }
+
+private const val ENCRYPT_OFFERED = false
