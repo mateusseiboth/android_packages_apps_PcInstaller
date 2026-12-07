@@ -296,6 +296,7 @@ static void read_request(const struct msg *m, struct plan_request *r)
 	snprintf(r->part, sizeof r->part, "%s", find_field(m, "part") ? find_field(m, "part") : "");
 	snprintf(r->folder, sizeof r->folder, "%s", find_field(m, "folder") ? find_field(m, "folder") : "");
 	find_u64(m, "data_size", &r->data_size);
+	r->encrypt = find_field(m, "encrypt") && !strcmp(find_field(m, "encrypt"), "1");
 }
 
 static const char *check_request(const struct request *q, struct checked *c)

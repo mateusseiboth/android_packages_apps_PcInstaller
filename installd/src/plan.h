@@ -4,6 +4,8 @@
 
 #define PLAN_MARGIN (256ULL << 20)
 #define PLAN_MIN_DATA (2ULL << 30)
+/* Empty file in the install folder's metadata/ (pc-init: /metadata) that asks for encrypted new data. */
+#define ENCRYPT_MARKER "pc-encrypt"
 
 struct fs_rule {
 	const char *type;
@@ -19,6 +21,7 @@ struct plan_request {
 	const char *system_form; /* image | folder */
 	const char *data_form;   /* image | folder | keep */
 	unsigned long long data_size;
+	int encrypt;             /* new data is encrypted (file-based encryption); 0 for an update */
 };
 
 struct plan_result {

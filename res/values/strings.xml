@@ -33,6 +33,10 @@
     <string name="data_image_body">Reserves the space chosen below.</string>
     <string name="data_keep">Keep the current data</string>
     <string name="data_keep_body">Apps, accounts and files stay as they are.</string>
+    <string name="data_encrypt">Encrypt data</string>
+    <string name="data_encrypt_body">Your files stay locked without your password. A long password protects them best.</string>
+    <string name="summary_encryption">Encryption</string>
+    <string name="summary_encryption_on">On</string>
     <string name="data_size">Space for data: %1$s</string>
     <string name="only_on_linux">Needs a Linux partition (ext4, F2FS or Btrfs).</string>
 

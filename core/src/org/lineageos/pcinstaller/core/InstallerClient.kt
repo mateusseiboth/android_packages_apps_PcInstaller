@@ -131,6 +131,7 @@ private val FLAGS = mapOf(true to "1", false to "0")
 
 private fun InstallPlan.fields(): Array<Pair<String, Any>> = arrayOf(
     "part" to partition, "folder" to folder, "system" to system.wire, "data" to data.wire, "data_size" to dataSize,
+    "encrypt" to FLAGS.getValue(encrypt),
 )
 
 private fun Message.reportProgress(onProgress: (InstallStep, Int) -> Unit) {

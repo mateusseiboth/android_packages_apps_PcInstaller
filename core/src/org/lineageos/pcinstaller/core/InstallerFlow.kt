@@ -21,6 +21,8 @@ data class FlowState(
     val system: SystemForm = SystemForm.IMAGE,
     val data: DataForm = DataForm.IMAGE,
     val dataSize: Long = InstallRules.MIN_DATA,
+    /** Off by default: only a new install the person asked to encrypt. */
+    val encrypt: Boolean = false,
     val check: PlanCheck? = null,
     val update: UpdateInfo? = null,
     val task: Task = Task.INSTALL,
@@ -58,7 +60,7 @@ data class FlowState(
     private fun isKeyEnrolled(): Boolean = update?.mokEnrolled ?: source!!.mokEnrolled
 
     /** An update from a USB drive rewrites the running install as it is; otherwise the user's choices. */
-    fun plan(): InstallPlan = update?.let { updatePlan() } ?: InstallPlan(selected!!.name, folder, system, data, dataSize)
+    fun plan(): InstallPlan = update?.let { updatePlan() } ?: InstallPlan(selected!!.name, folder, system, data, dataSize, encrypt && data != DataForm.KEEP)
 
     private fun updatePlan(): InstallPlan {
         val running = source!!.installed!!
@@ -83,6 +85,7 @@ sealed interface FlowEvent {
     data class SystemChosen(val form: SystemForm) : FlowEvent
     data class DataChosen(val form: DataForm) : FlowEvent
     data class DataSizeChosen(val bytes: Long) : FlowEvent
+    data class EncryptChosen(val encrypt: Boolean) : FlowEvent
     data class Checked(val check: PlanCheck) : FlowEvent
     data class CheckFailed(val error: InstallError) : FlowEvent
     data class UpdateFound(val update: UpdateInfo) : FlowEvent
@@ -149,6 +152,7 @@ object InstallerFlow {
         is FlowEvent.SystemChosen -> onSystemChosen(s, e.form)
         is FlowEvent.DataChosen -> onDataChosen(s, e.form)
         is FlowEvent.DataSizeChosen -> onDataSizeChosen(s, e.bytes)
+        is FlowEvent.EncryptChosen -> s.copy(encrypt = e.encrypt)
         is FlowEvent.Checked -> s.copy(screen = Screen.SUMMARY, check = e.check, error = null)
         is FlowEvent.CheckFailed -> s.copy(screen = Screen.FORMS, error = e.error)
         is FlowEvent.UpdateFound -> s.copy(screen = Screen.UPDATE_FOUND, update = e.update, error = null)
@@ -225,7 +229,7 @@ object InstallerFlow {
         return s.copy(
             screen = Screen.FORMS, selected = e.partition, existing = e.state, folder = s.source.folder,
             system = SystemForm.IMAGE, data = PREFERRED_DATA.first { it in dataForms },
-            dataSize = InstallRules.defaultDataSize(max).coerceAtLeast(InstallRules.MIN_DATA), error = null,
+            dataSize = InstallRules.defaultDataSize(max).coerceAtLeast(InstallRules.MIN_DATA), encrypt = false, error = null,
         )
     }
 

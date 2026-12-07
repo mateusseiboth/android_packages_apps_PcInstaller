@@ -67,6 +67,7 @@ fun InstallerApp(viewModel: InstallerViewModel, isLive: Boolean, onReboot: () ->
         chooseSystem = viewModel::chooseSystem,
         chooseData = viewModel::chooseData,
         chooseDataSize = viewModel::chooseDataSize,
+        chooseEncrypt = viewModel::chooseEncrypt,
         review = viewModel::review,
         install = viewModel::install,
         reboot = onReboot,

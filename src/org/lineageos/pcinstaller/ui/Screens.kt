@@ -99,6 +99,7 @@ class Actions(
     val chooseSystem: (SystemForm) -> Unit,
     val chooseData: (DataForm) -> Unit,
     val chooseDataSize: (Long) -> Unit,
+    val chooseEncrypt: (Boolean) -> Unit,
     val review: () -> Unit,
     val install: () -> Unit,
     val reboot: () -> Unit,
@@ -339,6 +340,10 @@ fun FormsScreen(state: FlowState, busy: Boolean, actions: Actions) {
                         selected = state.data == form, allowed = form in dataForms) { actions.chooseData(form) }
                 }
                 if (state.data == DataForm.IMAGE) DataSizeSlider(state, actions)
+                if (state.data != DataForm.KEEP) {
+                    SwitchRow(stringResource(R.string.data_encrypt), stringResource(R.string.data_encrypt_body),
+                        state.encrypt, !busy, actions.chooseEncrypt)
+                }
             }
         }
         if (existing.hasSystem) UninstallButton(busy, actions)
@@ -416,6 +421,9 @@ fun SummaryScreen(state: FlowState, busy: Boolean, actions: Actions) {
         stringResource(R.string.summary_system) to stringResource(Texts.system(state.system)),
         stringResource(R.string.summary_data) to dataText,
         stringResource(R.string.summary_space) to Texts.bytes(context, check.need),
+    ) + listOfNotNull(
+        (stringResource(R.string.summary_encryption) to stringResource(R.string.summary_encryption_on))
+            .takeIf { state.plan().encrypt },
     )
     Page(
         icon = Icons.Rounded.TaskAlt,

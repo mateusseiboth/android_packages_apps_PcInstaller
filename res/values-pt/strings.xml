@@ -32,6 +32,10 @@
     <string name="data_image_body">Reserva o espaço escolhido abaixo.</string>
     <string name="data_keep">Manter os dados atuais</string>
     <string name="data_keep_body">Apps, contas e arquivos continuam como estão.</string>
+    <string name="data_encrypt">Criptografar os dados</string>
+    <string name="data_encrypt_body">Seus arquivos ficam trancados sem a sua senha. Uma senha longa protege melhor.</string>
+    <string name="summary_encryption">Criptografia</string>
+    <string name="summary_encryption_on">Ligada</string>
     <string name="data_size">Espaço para dados: %1$s</string>
     <string name="only_on_linux">Precisa de uma partição Linux (ext4, F2FS ou Btrfs).</string>
 

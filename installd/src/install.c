@@ -2,6 +2,7 @@
 #include "install.h"
 
 #include <dirent.h>
+#include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
 #include <stdio.h>
@@ -305,11 +306,34 @@ static const struct {
 	int (*write)(struct run *);
 } DATA_WRITERS[] = { { "image", write_data_image }, { "folder", write_data_folder }, { "keep", keep_data } };
 
+/* The person's choice to encrypt new data: pc-init exposes metadata/ as /metadata and pc-crypto.sh reads the marker
+ * there. Without it new data stays unencrypted; data already encrypted stays so either way. */
+static int write_encrypt_marker(struct run *r)
+{
+	const char *dir = in_folder(r, "metadata");
+	char marker[PATH_MAX];
+	snprintf(marker, sizeof marker, "%s/%s", dir, ENCRYPT_MARKER);
+	if (!r->job->req.encrypt)
+		return unlink(marker) && errno != ENOENT ? -1 : 0;
+	if (mkdir(dir, 0755) && errno != EEXIST)
+		return -1;
+	int fd = open(marker, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+	if (fd < 0)
+		return -1;
+	return close(fd);
+}
+
+/* An update keeps its data, so its marker (or the lack of one) is not touched. */
+static int write_data_marker(struct run *r)
+{
+	return !strcmp(r->job->req.data_form, "keep") ? 0 : write_encrypt_marker(r);
+}
+
 static const char *step_data(struct run *r)
 {
 	for (size_t i = 0; i < sizeof DATA_WRITERS / sizeof *DATA_WRITERS; i++)
 		if (!strcmp(DATA_WRITERS[i].form, r->job->req.data_form))
-			return DATA_WRITERS[i].write(r) ? "data_failed" : NULL;
+			return DATA_WRITERS[i].write(r) || write_data_marker(r) ? "data_failed" : NULL;
 	return "bad_request";
 }
 

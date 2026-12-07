@@ -61,6 +61,8 @@ data class InstallPlan(
     val system: SystemForm,
     val data: DataForm,
     val dataSize: Long,
+    /** New data is encrypted (file-based encryption). */
+    val encrypt: Boolean = false,
 )
 
 enum class SystemForm(val wire: String) {

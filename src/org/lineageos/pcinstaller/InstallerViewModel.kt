@@ -198,6 +198,8 @@ class InstallerViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun chooseDataSize(bytes: Long) = on(FlowEvent.DataSizeChosen(bytes))
 
+    fun chooseEncrypt(encrypt: Boolean) = on(FlowEvent.EncryptChosen(encrypt))
+
     fun review() = runDaemon(FlowEvent::CheckFailed) { client ->
         client.check(state.value.plan()).fold(FlowEvent::Checked, FlowEvent::CheckFailed)
     }

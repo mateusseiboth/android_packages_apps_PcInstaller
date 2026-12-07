@@ -86,8 +86,10 @@ the device tree only adds both to `PRODUCT_PACKAGES`.
     update-locale                the app's language for pc-init's update screen
     patches/NAME.img, NAME.json  a patch's overlay image and manifest (plus replaced_kernel/replaced_initrd)
 
-`data.img` is made with ext4's `encrypt` and `verity` features: new data is encrypted (file-based encryption, each
-person's files protected by their PIN or password) as soon as the system starts on it. A `userdata/` folder is
+`data.img` is made with ext4's `encrypt` and `verity` features, which alone encrypt nothing. New data is encrypted
+(file-based encryption, each person's files protected by their PIN or password) only when the person turned on
+**Encrypt data** on the install screen (off by default, new data only): `INSTALL` then writes an empty
+`metadata/pc-encrypt` in the install folder, which the system reads at boot. A `userdata/` folder is
 encrypted only when the file system it sits on has the `encrypt` feature, and data kept from an earlier install
 stays as it was (see the device README, "Data encryption").
 
@@ -225,7 +227,7 @@ data lines, then `OK` or `ERR code=<error>`.
 | `INFO` | `INFO version=4 uefi= secure_boot= mok_enrolled= mok_queued= live= source= folder= kernel= initrd= system= installed= install_part= install_folder= install_system=image/folder install_version= install_build_utc=` | the live source (sizes in bytes) or the running install; `mok_enrolled`: shim trusts the source's key, `mok_queued`: MokManager will ask for it (both 0 without a source or UEFI) |
 | `LIST` | `PART name= disk= fs= label= size= free= esp= source= usable= reason= folders= max_file=` | one per partition or whole-disk file system; `reason` is an error code when `usable=0` |
 | `INSPECT part= folder=` | `STATE system= data= old=<bytes>` | what the folder already holds |
-| `CHECK part= folder= system=image/folder data=image/folder/keep data_size=` | `PLAN mode=install/update need= free= boot=uefi/bios esp=` | validates without writing |
+| `CHECK part= folder= system=image/folder data=image/folder/keep data_size= encrypt=0/1` | `PLAN mode=install/update need= free= boot=uefi/bios esp=` | validates without writing |
 | `INSTALL` (same fields as `CHECK`) | `PROGRESS step=prepare/kernel/system/data/boot/finish percent=0..100` | validates again, then installs or updates |
 | `UNINSTALL part= folder=` | `PROGRESS step=prepare/remove/boot/finish percent=` | removes the install and its menu entries |
 | `FIND_UPDATE` | `UPDATE source= version= build_utc= current_version= current_utc= newer=0/1 mok_enrolled= mok_queued=` | installed system: finds a live USB drive and makes it the source of the next `INSTALL` |
