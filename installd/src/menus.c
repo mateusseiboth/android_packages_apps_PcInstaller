@@ -402,7 +402,9 @@ static void read_hidden(struct menu_settings *s, const char *value)
 
 static void read_menu_style(struct menu_settings *s, const char *value) { s->is_hidden_menu = !strcmp(value, "hidden"); }
 
-static void read_remember(struct menu_settings *s, const char *value) { s->is_remembered = !strcmp(value, "1"); }
+/* Remembering the last choice is off for now (#200): the GRUB already on the ESP of older installs has no
+ * loadenv, and updates don't replace it, so a save_env line stopped every boot. A saved remember=1 is ignored. */
+static void read_remember(struct menu_settings *s, const char *value) { (void)value; s->is_remembered = 0; }
 
 /* ---- the entries the person changed ---------------------------------------------------- */
 

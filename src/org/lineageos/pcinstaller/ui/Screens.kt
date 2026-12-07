@@ -969,9 +969,12 @@ private fun BootOptionsCard(menu: BootMenu, busy: Boolean, actions: Actions) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             SwitchRow(stringResource(R.string.boot_hide_menu_title), stringResource(R.string.boot_hide_menu_body),
                 menu.isMenuHidden, !busy, actions.setBootMenuHidden)
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            SwitchRow(stringResource(R.string.boot_remember_title), stringResource(if (menu.canRememberChoice) R.string.boot_remember_body else R.string.boot_remember_unavailable),
-                menu.isLastChoiceRemembered && menu.canRememberChoice, !busy && menu.canRememberChoice, actions.setBootRemember)
+            // Hidden until the GRUB on every install can save it (#200).
+            if (REMEMBER_OFFERED) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                SwitchRow(stringResource(R.string.boot_remember_title), stringResource(if (menu.canRememberChoice) R.string.boot_remember_body else R.string.boot_remember_unavailable),
+                    menu.isLastChoiceRemembered && menu.canRememberChoice, !busy && menu.canRememberChoice, actions.setBootRemember)
+            }
         }
     }
 }
@@ -1132,3 +1135,5 @@ fun FailedScreen(state: FlowState, actions: Actions) {
 }
 
 private const val ENCRYPT_OFFERED = false
+
+private const val REMEMBER_OFFERED = false
