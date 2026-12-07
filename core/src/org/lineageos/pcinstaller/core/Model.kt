@@ -192,6 +192,8 @@ data class BootMenu(
     val isMenuHidden: Boolean = false,
     /** The entry started last is the default of the next start. */
     val isLastChoiceRemembered: Boolean = false,
+    /** Every menu sits on a file system GRUB can write to; false: remembering does nothing there. */
+    val canRememberChoice: Boolean = true,
 )
 
 /** The daemon's error codes (README, "Errors"), plus the client's own. */

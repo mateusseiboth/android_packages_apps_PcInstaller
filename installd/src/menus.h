@@ -43,6 +43,10 @@ int count_menu_entries(const char *dir);
 /* default_id: the install just written; NULL keeps the menu's current default when it is still there, else
  * the first entry. A default chosen in boot-menu.conf wins over both; hidden entries are left out. */
 int rebuild_menu(const char *dir, const char *others, const char *default_id, int is_efi);
+/* can_remember 0: the file system under dir is one GRUB cannot write to, so no grubenv and no save_env lines. */
+int rebuild_menu_for(const char *dir, const char *others, const char *default_id, int is_efi, int can_remember);
+/* Whether GRUB can save the last choice on this file system type (see fsprobe.h): ext4 and vfat only. */
+int is_env_fs(const char *fs);
 
 /* The defaults (timeout 5, nothing hidden) and -1 when dir has no boot-menu.conf. */
 int read_menu_settings(const char *dir, struct menu_settings *out);

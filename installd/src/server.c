@@ -16,6 +16,7 @@
 #include "install.h"
 #include "layout.h"
 #include "menuadmin.h"
+#include "menus.h"
 #include "mok.h"
 #include "package.h"
 #include "plan.h"
@@ -737,6 +738,15 @@ static void send_boot_entry(const struct request *q, const struct boot_entry *e)
 	send_line(q, &l);
 }
 
+/* Whether GRUB can save the last choice in every menu directory: 0 when one sits on a file system it cannot write. */
+static int can_remember_in_menus(const struct boot_menu *m)
+{
+	for (int i = 0; i < m->scan.place_count; i++)
+		if (!is_env_fs(m->scan.places[i].part->fs))
+			return 0;
+	return 1;
+}
+
 static const char *handle_boot_menu(const struct request *q)
 {
 	int has_menus = 0;
@@ -749,6 +759,7 @@ static const char *handle_boot_menu(const struct request *q)
 	line_add_u64(&l, "timeout", (unsigned long long)m->settings.timeout);
 	line_add_u64(&l, "hide_menu", (unsigned long long)(m->settings.is_hidden_menu != 0));
 	line_add_u64(&l, "remember", (unsigned long long)(m->settings.is_remembered != 0));
+	line_add_u64(&l, "remember_ok", (unsigned long long)can_remember_in_menus(m));
 	send_line(q, &l);
 	for (int i = 0; i < m->count; i++)
 		send_boot_entry(q, &m->entries[i]);

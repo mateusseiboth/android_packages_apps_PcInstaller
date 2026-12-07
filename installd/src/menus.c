@@ -2,11 +2,13 @@
 
 #include <ctype.h>
 #include <dirent.h>
+#include <errno.h>
 #include <limits.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 #include "bootmenu.h"
@@ -268,7 +270,34 @@ static void sort_blocks(char **blocks, int count, const struct menu_settings *se
 		}
 }
 
+/* GRUB's save_env writes into the existing 1024-byte block of grubenv, so the file has to be there, whole. */
+#define GRUBENV_SIZE 1024
+
+static int keep_grubenv(const char *dir, int is_wanted)
+{
+	char path[PATH_MAX], block[GRUBENV_SIZE + 1];
+	struct stat st;
+	snprintf(path, sizeof path, "%s/grubenv", dir);
+	if (!is_wanted)
+		return unlink(path) && errno != ENOENT ? -1 : 0;
+	if (!stat(path, &st) && st.st_size == GRUBENV_SIZE)
+		return 0;
+	memset(block, '#', GRUBENV_SIZE);
+	memcpy(block, "# GRUB Environment Block\n", 25);
+	block[GRUBENV_SIZE] = 0;
+	unlink(path);
+	return save_text_file(path, block);
+}
+
+/* GRUB writes grubenv in place through the disk blocks: only file systems whose files sit in plain blocks. */
+int is_env_fs(const char *fs) { return !strcmp(fs, "ext4") || !strcmp(fs, "vfat"); }
+
 int rebuild_menu(const char *dir, const char *others, const char *default_id, int is_efi)
+{
+	return rebuild_menu_for(dir, others, default_id, is_efi, 1);
+}
+
+int rebuild_menu_for(const char *dir, const char *others, const char *default_id, int is_efi, int can_remember)
 {
 	char ids[MAX_ENTRIES][64], default_key[MENU_KEY_MAX + 64];
 	struct menu_settings *settings = malloc(sizeof *settings);
@@ -294,8 +323,9 @@ int rebuild_menu(const char *dir, const char *others, const char *default_id, in
 		total += split_blocks(extra, blocks + total, MAX_BLOCKS - total);
 		sort_blocks(blocks, total, settings);
 		struct menu_choice choice = { default_key, settings->timeout, settings->is_hidden_menu,
-					      settings->is_remembered, find_menu_dir(is_efi) };
-		failed = save_menu(dir, (const char *const *)blocks, total, "", &choice, is_efi);
+					      settings->is_remembered, can_remember ? find_menu_dir(is_efi) : NULL };
+		failed = save_menu(dir, (const char *const *)blocks, total, "", &choice, is_efi) ||
+			 keep_grubenv(dir, settings->is_remembered && can_remember);
 	}
 	free(settings);
 	free(texts);

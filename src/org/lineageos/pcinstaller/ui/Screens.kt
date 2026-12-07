@@ -968,8 +968,8 @@ private fun BootOptionsCard(menu: BootMenu, busy: Boolean, actions: Actions) {
             SwitchRow(stringResource(R.string.boot_hide_menu_title), stringResource(R.string.boot_hide_menu_body),
                 menu.isMenuHidden, !busy, actions.setBootMenuHidden)
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            SwitchRow(stringResource(R.string.boot_remember_title), stringResource(R.string.boot_remember_body),
-                menu.isLastChoiceRemembered, !busy, actions.setBootRemember)
+            SwitchRow(stringResource(R.string.boot_remember_title), stringResource(if (menu.canRememberChoice) R.string.boot_remember_body else R.string.boot_remember_unavailable),
+                menu.isLastChoiceRemembered && menu.canRememberChoice, !busy && menu.canRememberChoice, actions.setBootRemember)
         }
     }
 }

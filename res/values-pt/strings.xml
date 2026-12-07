@@ -234,6 +234,7 @@
     <string name="boot_hide_menu_body">Inicia o sistema padrão na hora. Pressione Esc para mostrar o menu.</string>
     <string name="boot_remember_title">Lembrar a última escolha</string>
     <string name="boot_remember_body">Inicia o sistema que você usou da última vez.</string>
+    <string name="boot_remember_unavailable">Indisponível aqui. O menu de inicialização está em um disco onde a última escolha não pode ser salva.</string>
     <string name="boot_edit">Editar</string>
     <string name="boot_edit_title">Opções de inicialização</string>
     <string name="boot_name_label">Nome no menu</string>

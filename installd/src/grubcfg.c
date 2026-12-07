@@ -271,14 +271,14 @@ int build_tweaked_entry(char *out, size_t cap, const char *text, const struct en
 			int is_remembered, int keep_rest)
 {
 	struct writer w = { out, cap, 0, 0 };
-	char key[MENU_KEY_MAX + 8], lines[256];
+	char key[MENU_KEY_MAX + 8], lines[384];
 	const char *p = strncmp(text, "menuentry \"", 11) ? NULL : put_header(&w, text, t, as_key);
 	if (!p) {
 		put(&w, text);
 		return finish(&w);
 	}
 	read_entry_id(text, key, sizeof key);
-	snprintf(lines, sizeof lines, "    set saved_entry=%s\n    save_env -f \"${menu_env}\" saved_entry\n",
+	snprintf(lines, sizeof lines, "    if [ -f \"${menu_env}\" ]; then\n        set saved_entry=%s\n        save_env -f \"${menu_env}\" saved_entry\n    fi\n",
 		 as_key ? as_key : key);
 	if (is_remembered && (as_key || *key))
 		put(&w, lines);

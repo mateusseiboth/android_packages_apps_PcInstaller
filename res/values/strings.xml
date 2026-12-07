@@ -235,6 +235,7 @@
     <string name="boot_hide_menu_body">Starts the default system right away. Press Esc to show the menu.</string>
     <string name="boot_remember_title">Remember the last choice</string>
     <string name="boot_remember_body">Starts the system you used last time.</string>
+    <string name="boot_remember_unavailable">Not available here. The startup menu is on a disk where the last choice cannot be saved.</string>
     <string name="boot_edit">Edit</string>
     <string name="boot_edit_title">Startup options</string>
     <string name="boot_name_label">Name in the menu</string>

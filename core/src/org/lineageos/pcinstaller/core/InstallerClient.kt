@@ -190,6 +190,7 @@ private fun List<Message>.toBootMenu(): BootMenu {
     return BootMenu(
         menu.long("menus").toInt(), menu.long("timeout").toInt(), filter { it.word == "ENTRY" }.map { it.toBootEntry() },
         isMenuHidden = menu.flag("hide_menu"), isLastChoiceRemembered = menu.flag("remember"),
+        canRememberChoice = menu.flag("remember_ok"),
     )
 }
 

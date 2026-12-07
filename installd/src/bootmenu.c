@@ -203,7 +203,7 @@ static int save_entry_in(const struct sys_env *env, const struct menu_place *pla
 			 const char *others, const char *id, const char *entry)
 {
 	(void)env;
-	return make_dirs(dir, 0755) || save_menu_entry(dir, id, entry) || rebuild_menu(dir, others, id, place->is_efi);
+	return make_dirs(dir, 0755) || save_menu_entry(dir, id, entry) || rebuild_menu_for(dir, others, id, place->is_efi, is_env_fs(place->part->fs));
 }
 
 int apply_menu_entry(const struct sys_env *env, const struct sys_ops *ops, const struct machine_scan *s,
@@ -256,7 +256,7 @@ static int drop_entry_in(const struct sys_env *env, const struct menu_place *pla
 		return -1;
 	if (!count_menu_entries(dir))
 		return REMOVERS[place->is_efi != 0](env, place, dir);
-	return rebuild_menu(dir, others, NULL, place->is_efi);
+	return rebuild_menu_for(dir, others, NULL, place->is_efi, is_env_fs(place->part->fs));
 }
 
 int drop_menu_entry(const struct sys_env *env, const struct sys_ops *ops, const struct machine_scan *s,
@@ -285,7 +285,7 @@ static int rebuild_in(const struct sys_env *env, const struct menu_place *place,
 	/* A new default or a new set of entries starts from the settings again, not from the last choice. */
 	snprintf(grubenv, sizeof grubenv, "%s/grubenv", dir);
 	unlink(grubenv);
-	return rebuild_menu(dir, others, NULL, place->is_efi);
+	return rebuild_menu_for(dir, others, NULL, place->is_efi, is_env_fs(place->part->fs));
 }
 
 int apply_menu_settings(const struct sys_env *env, const struct sys_ops *ops, const struct machine_scan *s,
