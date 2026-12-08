@@ -484,6 +484,24 @@ static unsigned long long measure_free(const char *dir)
 	return statvfs(dir, &st) ? 0 : (unsigned long long)st.f_bavail * st.f_frsize;
 }
 
+/* The numbers the app turns into "N GB missing on nvme0n1p9". */
+static void fill_room(struct apply_run *r, unsigned long long need)
+{
+	struct room_report *room = r->job->room;
+	if (!room)
+		return;
+	room->free = measure_free(r->folder);
+	room->need = need;
+	room->old_system_bytes = r->state.old_system_bytes;
+	snprintf(room->disk, sizeof room->disk, "%s", r->job->target->name);
+}
+
+static const char *note_no_room(struct apply_run *r, unsigned long long need)
+{
+	fill_room(r, need);
+	return "no_room";
+}
+
 static const char *step_open(struct apply_run *r)
 {
 	const struct apply_type *type = find_type(r->m);
@@ -493,7 +511,7 @@ static const char *step_open(struct apply_run *r)
 	if (error)
 		return error;
 	unsigned long long need = measure_package(r->m) + type->measure_extra(r) + type->margin;
-	return measure_free(r->folder) < need ? "no_room" : NULL;
+	return measure_free(r->folder) < need ? note_no_room(r, need) : NULL;
 }
 
 static const char *step_receive(struct apply_run *r)
@@ -582,6 +600,26 @@ int run_apply(const struct apply_job *job, struct package *pkg, install_progress
 	}
 	if (*error && r->target_mounted)
 		remove_tmp_files(r);
+	/* The disk filled up while writing: the estimate was short, so the report is made from what is free now. */
+	if (*error && !strcmp(*error, "no_room") && r->target_mounted && job->room && !job->room->need)
+		fill_room(r, measure_package(r->m) + find_type(r->m)->measure_extra(r) + find_type(r->m)->margin);
+	end_run(r);
+	return *error ? -1 : 0;
+}
+
+int run_drop_previous(const struct apply_job *job, const char **error)
+{
+	struct apply_run *r = start_run(job, on_no_progress, NULL);
+	*error = r ? NULL : "io";
+	if (!r)
+		return -1;
+	*error = open_folder(r);
+	if (!*error && (remove_tree(in_folder(r, "system.old.img")) || remove_tree(in_folder(r, "system.old"))))
+		*error = "io";
+	r->is_menu_changed = 1;
+	*error = *error ? *error : save_entry(r);
+	sync();
+	checkpoint_fs(r->folder);
 	end_run(r);
 	return *error ? -1 : 0;
 }

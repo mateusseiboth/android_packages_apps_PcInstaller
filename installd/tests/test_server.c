@@ -297,6 +297,13 @@ static void an_installed_system_updates_from_a_usb_drive(void)
 	fake_teardown();
 }
 
+static void dropping_the_previous_system_needs_a_running_install(void)
+{
+	setup_machine();
+	CHECK_STR(send("DROP_PREVIOUS\n"), "ERR code=not_installed\n");
+	fake_teardown();
+}
+
 static void the_running_install_cannot_be_removed(void)
 {
 	setup_installed();
@@ -319,6 +326,7 @@ int main(void)
 	RUN(an_installed_system_says_which_install_it_is);
 	RUN(an_installed_system_updates_from_a_usb_drive);
 	RUN(the_running_install_cannot_be_removed);
+RUN(dropping_the_previous_system_needs_a_running_install);
 	RUN(without_a_usb_drive_there_is_no_update);
 	RUN(info_tells_the_firmware_and_the_source);
 	RUN(info_tells_whether_shim_trusts_the_key);

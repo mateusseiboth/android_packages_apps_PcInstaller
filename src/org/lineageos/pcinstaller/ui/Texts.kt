@@ -10,6 +10,7 @@ import org.lineageos.pcinstaller.core.DataForm
 import org.lineageos.pcinstaller.core.DownloadPhase
 import org.lineageos.pcinstaller.core.DownloadProgress
 import org.lineageos.pcinstaller.core.InstallError
+import org.lineageos.pcinstaller.core.RoomShortage
 import org.lineageos.pcinstaller.core.InstallStep
 import org.lineageos.pcinstaller.core.SystemForm
 
@@ -144,4 +145,11 @@ object Texts {
     ).joinToString(" · ")
 
     fun bytes(context: Context, bytes: Long): String = Formatter.formatFileSize(context, bytes)
+
+    /** The partition that is short and by how much; the previous system is mentioned when deleting it is enough. */
+    fun noRoom(context: Context, room: RoomShortage): String = listOfNotNull(
+        context.getString(R.string.error_no_room_disk, room.disk, bytes(context, room.missing)),
+        context.getString(R.string.error_no_room_previous, bytes(context, room.previousSystemBytes))
+            .takeIf { room.isFixedByDroppingPrevious },
+    ).joinToString(" ")
 }

@@ -258,7 +258,11 @@ image is ext4; `bad_request` for the names `google` and `none`. Updates keep `ad
 `PACKAGE_INFO` reads the
 whole package to check every hash and writes nothing; its `size` is what the package writes (images
 decompressed, kernel, initrd). `APPLY_PACKAGE` checks the room first (`no_room`) and reports the steps
-`prepare`, `kernel`, `system`, `boot`, `finish`.
+`prepare`, `kernel`, `system`, `boot`, `finish`. The room is the free space of the partition that holds the
+install folder, not Android's `/data`. On `no_room` a `ROOM disk=<partition> free=<bytes> need=<bytes>
+old=<bytes>` line comes before the `ERR`: the app names the disk and how much is missing, and when `old` (the
+previous system, `system.old.img` or `system.old/`) covers the gap it offers `DROP_PREVIOUS`, which deletes it,
+refreshes the boot menus and answers `OK`; the app then sends the same file again.
 
 ### Errors
 

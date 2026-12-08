@@ -253,9 +253,23 @@ enum class InstallError(val code: String) {
     }
 }
 
+/** An update that did not fit: the partition that holds the install folder, in bytes. */
+data class RoomShortage(val disk: String, val free: Long, val need: Long, val previousSystemBytes: Long) {
+    val missing: Long get() = (need - free).coerceAtLeast(0)
+
+    /** Deleting the previous system gives enough room, so it is worth offering. */
+    val isFixedByDroppingPrevious: Boolean get() = previousSystemBytes > 0 && previousSystemBytes >= missing
+}
+
 sealed interface DaemonResult<out T> {
     data class Ok<T>(val value: T) : DaemonResult<T>
-    data class Failed(val error: InstallError) : DaemonResult<Nothing>
+    data class Failed(val error: InstallError, val room: RoomShortage? = null) : DaemonResult<Nothing>
+}
+
+/** Like [fold], with the shortage an update that did not fit reports. */
+inline fun <T, R> DaemonResult<T>.foldWithRoom(onOk: (T) -> R, onFailed: (InstallError, RoomShortage?) -> R): R = when (this) {
+    is DaemonResult.Ok -> onOk(value)
+    is DaemonResult.Failed -> onFailed(error, room)
 }
 
 inline fun <T, R> DaemonResult<T>.fold(onOk: (T) -> R, onFailed: (InstallError) -> R): R = when (this) {

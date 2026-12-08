@@ -192,4 +192,26 @@ class InstallerFlowTest {
         s = InstallerFlow.reduce(s, FlowEvent.DataSizeChosen(12 * gib))
         assertEquals(InstallPlan("sda2", "lineage", SystemForm.IMAGE, DataForm.IMAGE, 12 * gib), s.plan())
     }
+
+    @Test
+    fun aFullDiskKeepsTheShortageAndOffersTheOldSystem() {
+        val room = RoomShortage("nvme0n1p9", 1000, 6000, 5000)
+        val failed = InstallerFlow.reduce(FlowState(), FlowEvent.InstallFailed(InstallError.NO_ROOM, room))
+        assertEquals(Screen.FAILED, failed.screen)
+        assertEquals(room, failed.room)
+        val asked = InstallerFlow.reduce(failed, FlowEvent.DropPreviousAsked)
+        assertEquals(true, asked.isConfirmingDropPrevious)
+        assertEquals(false, InstallerFlow.reduce(asked, FlowEvent.DropPreviousCancelled).isConfirmingDropPrevious)
+        val started = InstallerFlow.reduce(asked, FlowEvent.DropPreviousStarted)
+        assertEquals(false, started.isConfirmingDropPrevious)
+        assertNull(started.room)
+        assertNull(started.error)
+    }
+
+    @Test
+    fun nothingIsAskedWhenThereIsNoPreviousSystemToDrop() {
+        val room = RoomShortage("sda3", 1000, 6000, 0)
+        val failed = InstallerFlow.reduce(FlowState(), FlowEvent.InstallFailed(InstallError.NO_ROOM, room))
+        assertEquals(false, InstallerFlow.reduce(failed, FlowEvent.DropPreviousAsked).isConfirmingDropPrevious)
+    }
 }

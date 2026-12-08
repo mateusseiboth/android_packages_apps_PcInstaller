@@ -100,6 +100,9 @@ fun InstallerApp(viewModel: InstallerViewModel, isLive: Boolean, onReboot: () ->
         askRemoveInstall = viewModel::askRemoveInstall,
         cancelRemoveInstall = viewModel::cancelRemoveInstall,
         removeInstall = viewModel::removeInstall,
+        askDropPrevious = viewModel::askDropPrevious,
+        cancelDropPrevious = viewModel::cancelDropPrevious,
+        dropPreviousAndApply = { viewModel.dropPreviousAndApply(locale) },
     )
     BackHandler(enabled = state.screen in BACKABLE) { viewModel.back() }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {

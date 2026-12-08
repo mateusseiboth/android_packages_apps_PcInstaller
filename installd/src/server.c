@@ -605,6 +605,20 @@ static int is_valid_locale(const char *locale)
 	return !locale[n] && n < 128;
 }
 
+/* Before the ERR line: which partition is short, by how much, and what deleting the previous system gives. */
+static void send_room(const struct request *q, const char *error, const struct room_report *room)
+{
+	struct line l;
+	if (!error || strcmp(error, "no_room") || !room->need)
+		return;
+	line_begin(&l, "ROOM");
+	line_add(&l, "disk", room->disk);
+	line_add_u64(&l, "free", room->free);
+	line_add_u64(&l, "need", room->need);
+	line_add_u64(&l, "old", room->old_system_bytes);
+	send_line(q, &l);
+}
+
 static const char *handle_apply_package(const struct request *q)
 {
 	struct apply_job job;
@@ -614,14 +628,27 @@ static const char *handle_apply_package(const struct request *q)
 	const char *locale = find_field(q->m, "locale") ? find_field(q->m, "locale") : "";
 	const char *error = is_valid_locale(locale) ? open_request_package(q, &job, &pkg) : "bad_request";
 	if (!error) {
+		struct room_report room = { 0 };
 		job.locale = locale;
 		job.current_flavor = find_running_flavor(q->s->env);
+		job.room = &room;
 		run_apply(&job, &pkg, on_progress, (void *)q, &error);
 		q->s->count = 0; /* free space changed */
+		send_room(q, error, &room);
 	}
 	close_package(&pkg);
 	if (!error)
 		line_add_u64(q->ok, "reboot", 1);
+	return error;
+}
+
+static const char *handle_drop_previous(const struct request *q)
+{
+	struct apply_job job;
+	const char *error = open_running(q, &job);
+	if (!error)
+		run_drop_previous(&job, &error);
+	q->s->count = 0; /* free space changed */
 	return error;
 }
 
@@ -961,7 +988,7 @@ static const struct {
 	{ "CHECK", handle_check },	 { "INSTALL", handle_install },	    { "UNINSTALL", handle_uninstall },
 	{ "FIND_UPDATE", handle_find_update }, { "ENROLL_KEY", handle_enroll_key },
 	{ "PACKAGE_INFO", handle_package_info }, { "APPLY_PACKAGE", handle_apply_package },
-	{ "PATCHES", handle_patches },	 { "REMOVE_PATCH", handle_remove_patch },
+	{ "DROP_PREVIOUS", handle_drop_previous }, { "PATCHES", handle_patches },	 { "REMOVE_PATCH", handle_remove_patch },
 	{ "ADDONS", handle_addons },	 { "REMOVE_ADDON", handle_remove_addon },
 	{ "BOOT_MENU", handle_boot_menu }, { "SET_BOOT_MENU", handle_set_boot_menu },
 	{ "HIDE_BOOT_ENTRY", handle_hide_boot_entry },

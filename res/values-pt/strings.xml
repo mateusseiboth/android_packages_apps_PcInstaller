@@ -181,6 +181,12 @@
     <string name="error_wrong_flavor">Esta atualização é de outra edição (com ou sem serviços do Google). Baixe a da sua edição.</string>
     <string name="error_wrong_base">Esta correção é para outra versão do sistema.</string>
     <string name="error_no_room">Não há espaço livre suficiente. Libere espaço no computador e tente de novo.</string>
+    <string name="error_no_room_disk">O disco %1$s está cheio. A atualização precisa de mais %2$s livres nele.</string>
+    <string name="error_no_room_previous">Apagar o sistema anterior libera %1$s, o que basta.</string>
+    <string name="no_room_drop">Apagar o sistema anterior</string>
+    <string name="no_room_drop_title">Apagar o sistema anterior?</string>
+    <string name="no_room_drop_body">Ele deixa de aparecer no menu de inicialização. Em seguida, a atualização recomeça.</string>
+    <string name="no_room_drop_confirm">Apagar</string>
     <string name="error_file_unreadable">Não foi possível abrir o arquivo. Escolha-o de novo.</string>
     <string name="check_for_updates">Procurar atualizações</string>
     <string name="up_to_date">Seu sistema está atualizado.</string>

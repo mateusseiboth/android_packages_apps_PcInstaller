@@ -46,6 +46,9 @@ class InstallerClient(private val transport: Transport) {
     fun applyPackage(file: FileDescriptor, locale: String, onProgress: (InstallStep, Int) -> Unit): DaemonResult<Unit> =
         request("APPLY_PACKAGE", "locale" to locale, file = file, onLine = { m -> m.reportProgress(onProgress) }) { }
 
+    /** Deletes the previous system to make room for an update. */
+    fun dropPrevious(): DaemonResult<Unit> = request("DROP_PREVIOUS") { }
+
     fun patches(): DaemonResult<List<Patch>> =
         request("PATCHES") { lines -> lines.filter { it.word == "PATCH" }.map { it.toPatch() } }
 
@@ -117,7 +120,8 @@ class InstallerClient(private val transport: Transport) {
             val m = transport.readLine()?.let(LineCodec::parse) ?: return DaemonResult.Failed(InstallError.DAEMON_UNREACHABLE)
             when (m.word) {
                 "OK" -> return DaemonResult.Ok(build(lines + m))
-                "ERR", "ERROR" -> return DaemonResult.Failed(InstallError.fromCode(m["code"]))
+                "ERR", "ERROR" ->
+                    return DaemonResult.Failed(InstallError.fromCode(m["code"]), lines.firstOrNull { it.word == "ROOM" }?.toRoomShortage())
             }
             onLine(m)
             lines += m
@@ -164,6 +168,8 @@ private fun Message.toPartition() = Partition(
 )
 
 private fun Message.toInstallState() = InstallState(flag("system"), flag("data"), long("old"))
+
+private fun Message.toRoomShortage() = RoomShortage(this["disk"].orEmpty(), long("free"), long("need"), long("old"))
 
 private fun Message.toPlanCheck() = PlanCheck(this["mode"] == "update", long("need"), long("free"), this["boot"] == "uefi")
 

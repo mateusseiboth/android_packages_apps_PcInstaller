@@ -133,6 +133,9 @@ class Actions(
     val askRemoveInstall: (BootEntry) -> Unit,
     val cancelRemoveInstall: () -> Unit,
     val removeInstall: () -> Unit,
+    val askDropPrevious: () -> Unit,
+    val cancelDropPrevious: () -> Unit,
+    val dropPreviousAndApply: () -> Unit,
 )
 
 @Composable
@@ -165,7 +168,13 @@ private fun IconLabel(icon: ImageVector, text: String) {
 
 /** The confirmation every removal asks: a destructive confirm button and a cancel one. */
 @Composable
-private fun ConfirmDialog(title: String, body: String, onConfirm: () -> Unit, onCancel: () -> Unit) {
+private fun ConfirmDialog(
+    title: String,
+    body: String,
+    onConfirm: () -> Unit,
+    onCancel: () -> Unit,
+    confirmLabel: Int = R.string.uninstall_confirm,
+) {
     AlertDialog(
         onDismissRequest = onCancel,
         shape = CARD_SHAPE,
@@ -177,7 +186,7 @@ private fun ConfirmDialog(title: String, body: String, onConfirm: () -> Unit, on
             TextButton(
                 onClick = onConfirm,
                 colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-            ) { Text(stringResource(R.string.uninstall_confirm)) }
+            ) { Text(stringResource(confirmLabel)) }
         },
         dismissButton = { TextButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) } },
     )
@@ -1125,13 +1134,25 @@ private fun BootEditDialog(target: BootEdit, onDismiss: () -> Unit, onSave: (Str
 
 @Composable
 fun FailedScreen(state: FlowState, actions: Actions) {
+    val context = LocalContext.current
+    val room = state.room?.takeIf { state.error == InstallError.NO_ROOM }
     HeroPage(
         icon = Icons.Rounded.ErrorOutline,
         title = stringResource(R.string.failed_title),
-        body = stringResource(Texts.error(state.error ?: InstallError.UNKNOWN)),
+        body = room?.let { Texts.noRoom(context, it) } ?: stringResource(Texts.error(state.error ?: InstallError.UNKNOWN)),
         accent = Accent.ERROR,
-        actions = { Button(onClick = actions.start) { Text(stringResource(R.string.failed_retry)) } },
-    )
+        actions = {
+            if (room?.isFixedByDroppingPrevious == true) {
+                OutlinedButton(onClick = actions.askDropPrevious) { Text(stringResource(R.string.no_room_drop)) }
+            }
+            Button(onClick = actions.start) { Text(stringResource(R.string.failed_retry)) }
+        },
+    ) {
+        if (state.isConfirmingDropPrevious) {
+            ConfirmDialog(stringResource(R.string.no_room_drop_title), stringResource(R.string.no_room_drop_body),
+                actions.dropPreviousAndApply, actions.cancelDropPrevious, R.string.no_room_drop_confirm)
+        }
+    }
 }
 
 private const val ENCRYPT_OFFERED = false

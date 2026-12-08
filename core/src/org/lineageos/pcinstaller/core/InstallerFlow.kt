@@ -30,6 +30,9 @@ data class FlowState(
     val step: InstallStep = InstallStep.PREPARE,
     val percent: Int = 0,
     val error: InstallError? = null,
+    /** An update that did not fit: where, and by how much. */
+    val room: RoomShortage? = null,
+    val isConfirmingDropPrevious: Boolean = false,
     /** Set once the key is queued: MokManager asks for it on the next start. */
     val keyPassword: String? = null,
     val keyError: InstallError? = null,
@@ -96,7 +99,10 @@ sealed interface FlowEvent {
     data object InstallStarted : FlowEvent
     data class Progressed(val step: InstallStep, val percent: Int) : FlowEvent
     data object Installed : FlowEvent
-    data class InstallFailed(val error: InstallError) : FlowEvent
+    data class InstallFailed(val error: InstallError, val room: RoomShortage? = null) : FlowEvent
+    data object DropPreviousAsked : FlowEvent
+    data object DropPreviousCancelled : FlowEvent
+    data object DropPreviousStarted : FlowEvent
     data object Back : FlowEvent
     data class KeyQueued(val password: String) : FlowEvent
     data class KeyFailed(val error: InstallError) : FlowEvent
@@ -163,7 +169,10 @@ object InstallerFlow {
         FlowEvent.InstallStarted -> startTask(s, findTask(s))
         is FlowEvent.Progressed -> s.copy(step = e.step, percent = e.percent)
         FlowEvent.Installed -> s.copy(screen = FINISHED.getValue(s.task), percent = 100)
-        is FlowEvent.InstallFailed -> s.copy(screen = Screen.FAILED, error = e.error)
+        is FlowEvent.InstallFailed -> s.copy(screen = Screen.FAILED, error = e.error, room = e.room)
+        FlowEvent.DropPreviousAsked -> s.copy(isConfirmingDropPrevious = s.room?.isFixedByDroppingPrevious == true)
+        FlowEvent.DropPreviousCancelled -> s.copy(isConfirmingDropPrevious = false)
+        FlowEvent.DropPreviousStarted -> onDropPreviousStarted(s)
         FlowEvent.Back -> s.copy(screen = BACK[s.screen] ?: s.screen, error = null)
         is FlowEvent.KeyQueued -> s.copy(keyPassword = e.password, keyError = null)
         is FlowEvent.KeyFailed -> s.copy(keyError = e.error)
@@ -191,6 +200,9 @@ object InstallerFlow {
 
     /** Cancelling is the person's choice, not an error to show. */
     private fun shownError(error: InstallError): InstallError? = error.takeUnless { it == InstallError.DOWNLOAD_CANCELLED }
+
+    private fun onDropPreviousStarted(s: FlowState): FlowState =
+        onPackageStarted(s.copy(error = null, room = null, isConfirmingDropPrevious = false))
 
     /** A file that does not fit the running system never starts. */
     private fun onPackageStarted(s: FlowState): FlowState {

@@ -182,6 +182,12 @@
     <string name="error_wrong_flavor">This update is for another edition (with or without Google services). Download the one for your edition.</string>
     <string name="error_wrong_base">This patch is for another version of the system.</string>
     <string name="error_no_room">There is not enough free space. Free some space on the computer and try again.</string>
+    <string name="error_no_room_disk">The disk %1$s is full. The update needs %2$s more free space on it.</string>
+    <string name="error_no_room_previous">Deleting the previous system frees %1$s, which is enough.</string>
+    <string name="no_room_drop">Delete the previous system</string>
+    <string name="no_room_drop_title">Delete the previous system?</string>
+    <string name="no_room_drop_body">It will no longer be in the startup menu. The update then starts again.</string>
+    <string name="no_room_drop_confirm">Delete</string>
     <string name="error_file_unreadable">The file could not be opened. Choose it again.</string>
     <string name="check_for_updates">Check for updates</string>
     <string name="up_to_date">Your system is up to date.</string>

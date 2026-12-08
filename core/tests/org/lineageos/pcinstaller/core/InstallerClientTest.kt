@@ -2,6 +2,7 @@ package org.lineageos.pcinstaller.core
 
 import java.io.IOException
 import org.junit.Assert.assertEquals
+import java.io.FileDescriptor
 import org.junit.Test
 
 /** Plays the daemon: answers each request with canned lines. */
@@ -13,6 +14,8 @@ private class ScriptedTransport(private val replies: Map<String, List<String>>) 
         sent += line
         pending.addAll(replies.getValue(line.substringBefore(' ').trim()))
     }
+
+    override fun sendWithFile(line: String, file: FileDescriptor) = send(line)
 
     override fun readLine(): String? = pending.removeFirstOrNull()
 }
@@ -155,5 +158,27 @@ class InstallerClientTest {
     @Test
     fun aMissingDaemonIsAnError() {
         assertEquals(DaemonResult.Failed(InstallError.DAEMON_UNREACHABLE), InstallerClient(BrokenTransport).info())
+    }
+
+    @Test
+    fun aFullDiskReportsWhichPartitionAndHowMuchIsMissing() {
+        val t = ScriptedTransport(mapOf("APPLY_PACKAGE" to listOf(
+            "ROOM disk=nvme0n1p9 free=1000 need=6000 old=5000", "ERR code=no_room")))
+        val result = InstallerClient(t).applyPackage(FileDescriptor(), "pt-BR") { _, _ -> }
+        assertEquals(DaemonResult.Failed(InstallError.NO_ROOM, RoomShortage("nvme0n1p9", 1000, 6000, 5000)), result)
+        assertEquals(5000L, (result as DaemonResult.Failed).room?.missing)
+        assertEquals(true, result.room?.isFixedByDroppingPrevious)
+    }
+
+    @Test
+    fun theOldSystemIsNotEnoughWhenItDoesNotCoverTheGap() {
+        assertEquals(false, RoomShortage("sda3", 0, 6000, 1000).isFixedByDroppingPrevious)
+    }
+
+    @Test
+    fun dropsThePreviousSystem() {
+        val t = ScriptedTransport(mapOf("DROP_PREVIOUS" to listOf("OK")))
+        assertEquals(DaemonResult.Ok(Unit), InstallerClient(t).dropPrevious())
+        assertEquals("DROP_PREVIOUS\n", t.sent.single())
     }
 }

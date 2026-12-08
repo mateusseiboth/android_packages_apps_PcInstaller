@@ -29,6 +29,7 @@ import org.lineageos.pcinstaller.core.SourceInfo
 import org.lineageos.pcinstaller.core.SystemForm
 import org.lineageos.pcinstaller.core.Updates
 import org.lineageos.pcinstaller.core.fold
+import org.lineageos.pcinstaller.core.foldWithRoom
 
 /** Opens the update, patch or add-on file the person chose; each command gets a fresh descriptor at offset 0. */
 typealias PackageOpener = () -> ParcelFileDescriptor?
@@ -148,10 +149,25 @@ class InstallerViewModel(application: Application) : AndroidViewModel(applicatio
         val open = openPackage ?: return
         if (_busy.value || state.value.packageInfo?.blockedBy() != null) return
         on(FlowEvent.PackageStarted)
+        runDaemon(FlowEvent::InstallFailed) { client -> applyWith(client, open, locale) }
+    }
+
+    private fun applyWith(client: InstallerClient, open: PackageOpener, locale: String): FlowEvent =
+        usePackage(open, FlowEvent::InstallFailed) { file ->
+            client.applyPackage(file, locale, ::onProgress).foldWithRoom({ onApplied() }, { error, room -> FlowEvent.InstallFailed(error, room) })
+        }
+
+    fun askDropPrevious() = on(FlowEvent.DropPreviousAsked)
+
+    fun cancelDropPrevious() = on(FlowEvent.DropPreviousCancelled)
+
+    /** The update did not fit: deletes the previous system, then stages the same file again. */
+    fun dropPreviousAndApply(locale: String) {
+        val open = openPackage ?: return
+        if (_busy.value || state.value.room?.isFixedByDroppingPrevious != true) return
+        on(FlowEvent.DropPreviousStarted)
         runDaemon(FlowEvent::InstallFailed) { client ->
-            usePackage(open, FlowEvent::InstallFailed) { file ->
-                client.applyPackage(file, locale, ::onProgress).fold({ onApplied() }, FlowEvent::InstallFailed)
-            }
+            client.dropPrevious().fold({ applyWith(client, open, locale) }, FlowEvent::InstallFailed)
         }
     }
 
