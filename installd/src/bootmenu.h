@@ -4,6 +4,7 @@
  * to all of them, a removal takes it out and deletes a menu left without installs.
  */
 #pragma once
+#include "bootfiles.h"
 #include "menus.h"
 #include "model.h"
 #include "others.h"
@@ -14,6 +15,7 @@
 struct menu_place {
 	const struct partition *part;
 	int is_efi;
+	unsigned caps; /* GRUB_CAP_* of the GRUB on this ESP, read by the scan (0: not read, or no GRUB of ours) */
 };
 
 struct machine_scan {
@@ -62,3 +64,7 @@ int apply_menu_settings(const struct sys_env *env, const struct sys_ops *ops, co
 			const struct menu_settings *settings);
 int read_menu_places(const struct sys_env *env, const struct sys_ops *ops, const struct machine_scan *s,
 		     struct menu_reading *out);
+/* Refreshes the loaders of every ESP of the scan that holds our menu from bundle_dir (bootfiles.h). Returns the
+ * most telling outcome: failed, then updated, then a refusal, then same; -1 when no ESP is in the scan. */
+int apply_bootloader(const struct sys_env *env, const struct sys_ops *ops, const struct machine_scan *s,
+		     const char *bundle_dir, enum boot_refresh *result);

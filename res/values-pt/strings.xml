@@ -238,9 +238,20 @@
     <string name="boot_options_section">Opções do menu</string>
     <string name="boot_hide_menu_title">Ocultar o menu</string>
     <string name="boot_hide_menu_body">Inicia o sistema padrão na hora. Pressione Esc para mostrar o menu.</string>
+    <string name="boot_text_size_section">Tamanho do texto</string>
+    <string name="boot_text_size_body">Tamanho do texto no menu de inicialização. Vale a partir da próxima inicialização.</string>
+    <string name="boot_text_size_unavailable">Ainda indisponível. Aplique uma atualização do sistema para ter essa opção.</string>
+    <string name="boot_text_size_auto">Automático</string>
+    <string name="boot_text_size_small">Pequeno</string>
+    <string name="boot_text_size_medium">Médio</string>
+    <string name="boot_text_size_large">Grande</string>
+    <string name="boot_text_size_huge">Muito grande</string>
+    <string name="boot_theme_title">Usar o tema do menu</string>
+    <string name="boot_theme_body">Mostra o menu com a imagem e os ícones. Vale a partir da próxima inicialização.</string>
+    <string name="boot_theme_unavailable">Ainda indisponível. Aplique uma atualização do sistema para ter essa opção.</string>
     <string name="boot_remember_title">Lembrar a última escolha</string>
     <string name="boot_remember_body">Inicia o sistema que você usou da última vez.</string>
-    <string name="boot_remember_unavailable">Indisponível aqui. O menu de inicialização está em um disco onde a última escolha não pode ser salva.</string>
+    <string name="boot_remember_unavailable">Indisponível aqui. Aplicar uma atualização do sistema pode habilitar.</string>
     <string name="boot_edit">Editar</string>
     <string name="boot_edit_title">Opções de inicialização</string>
     <string name="boot_name_label">Nome no menu</string>
@@ -262,4 +273,14 @@
     <string name="boot_chip_copy">Cópia</string>
     <string name="boot_move_up">Mover para cima</string>
     <string name="boot_move_down">Mover para baixo</string>
+    <string name="loaders_reinstall">Reinstalar o menu de inicialização</string>
+    <string name="loaders_confirm">O menu de inicialização é instalado de novo, com as correções mais recentes. Seus sistemas e arquivos continuam como estão.</string>
+    <string name="loaders_confirm_button">Reinstalar</string>
+    <string name="loaders_updated">Menu de inicialização reinstalado.</string>
+    <string name="loaders_same">O menu de inicialização já está atualizado.</string>
+    <string name="loaders_not_ours">Este computador não tem o menu de inicialização do LineageOS para reinstalar.</string>
+    <string name="loaders_other_key">O menu de inicialização pertence a outro sistema e foi mantido como está.</string>
+    <string name="loaders_bad">O menu de inicialização guardado está danificado. Instale a próxima atualização para obtê-lo de novo.</string>
+    <string name="loaders_failed">Não foi possível reinstalar o menu de inicialização. Ele continua como estava. Tente de novo.</string>
+    <string name="error_no_loaders">Ainda não há um menu de inicialização guardado. Instale a próxima atualização primeiro.</string>
 </resources>

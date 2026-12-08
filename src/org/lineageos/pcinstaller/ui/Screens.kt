@@ -126,6 +126,8 @@ class Actions(
     val hideBootEntry: (BootEntry, Boolean) -> Unit,
     val setBootMenuHidden: (Boolean) -> Unit,
     val setBootRemember: (Boolean) -> Unit,
+    val setBootTextSize: (Int) -> Unit,
+    val setBootTheme: (Boolean) -> Unit,
     val setBootEntry: (BootEntry, String, String) -> Unit,
     val addBootCopy: (BootEntry, String, String) -> Unit,
     val removeBootCopy: (BootEntry) -> Unit,
@@ -136,6 +138,9 @@ class Actions(
     val askDropPrevious: () -> Unit,
     val cancelDropPrevious: () -> Unit,
     val dropPreviousAndApply: () -> Unit,
+    val askReinstallLoaders: () -> Unit,
+    val cancelReinstallLoaders: () -> Unit,
+    val reinstallLoaders: () -> Unit,
 )
 
 @Composable
@@ -600,7 +605,7 @@ fun UpdateHomeScreen(state: FlowState, busy: Boolean, actions: Actions) {
             { PatchesCard(state, busy, actions) },
             { AddonsCard(state, busy, actions) },
             { UsbCard(busy, actions) },
-            { BootMenuCard(busy, actions) },
+            { BootMenuCard(state, busy, actions) },
         ))
         state.patchToRemove?.let {
             ConfirmDialog(stringResource(R.string.patch_remove_title, it.name), stringResource(R.string.patch_remove_body),
@@ -664,12 +669,21 @@ private fun UsbCard(busy: Boolean, actions: Actions) {
 }
 
 @Composable
-private fun BootMenuCard(busy: Boolean, actions: Actions) {
+private fun BootMenuCard(state: FlowState, busy: Boolean, actions: Actions) {
     ContentCard(title = stringResource(R.string.boot_menu_title), icon = Icons.Rounded.PowerSettingsNew, accent = Accent.NEUTRAL) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Hint(stringResource(R.string.boot_menu_hint))
             FilledTonalButton(onClick = actions.openBootMenu, enabled = !busy) {
                 IconLabel(Icons.Rounded.PowerSettingsNew, stringResource(R.string.boot_menu_open))
+            }
+            if (busy) BusyIndicator()
+            OutlinedButton(onClick = actions.askReinstallLoaders, enabled = !busy && state.isLoadersKept) {
+                Text(stringResource(R.string.loaders_reinstall))
+            }
+            state.loadersResult?.let { Note(stringResource(Texts.loaders(it))) }
+            if (state.isConfirmingLoaders) {
+                ConfirmDialog(stringResource(R.string.loaders_reinstall), stringResource(R.string.loaders_confirm),
+                    actions.reinstallLoaders, actions.cancelReinstallLoaders, R.string.loaders_confirm_button)
             }
         }
     }
@@ -856,6 +870,12 @@ fun UpdateFoundScreen(state: FlowState, busy: Boolean, actions: Actions) {
 /** The choices offered for the time the menu waits, in seconds. */
 private val BOOT_TIMEOUTS = listOf(3, 5, 10, 30)
 
+/** Pixels the GRUB fonts come in (0: by the screen) and the label of each. */
+private val BOOT_TEXT_SIZES = listOf(
+    0 to R.string.boot_text_size_auto, 16 to R.string.boot_text_size_small, 24 to R.string.boot_text_size_medium,
+    32 to R.string.boot_text_size_large, 40 to R.string.boot_text_size_huge,
+)
+
 private val ENTRY_ICONS = mapOf(true to Icons.Rounded.Android, false to Icons.Rounded.Computer)
 
 /** The pills next to an entry's title, each shown when its test holds. */
@@ -941,6 +961,7 @@ private fun BootMenuContent(menu: BootMenu, busy: Boolean, actions: Actions) {
         CardGrid(380.dp, listOf(
             { BootTimeoutCard(menu.timeout, busy, actions) },
             { BootOptionsCard(menu, busy, actions) },
+            { BootTextSizeCard(menu, busy, actions) },
         ))
     }
     ContentCard(title = stringResource(R.string.boot_entries_section), icon = Icons.Rounded.Computer, accent = Accent.SECONDARY) {
@@ -973,12 +994,29 @@ private fun BootTimeoutCard(current: Int, busy: Boolean, actions: Actions) {
 }
 
 @Composable
+private fun BootTextSizeCard(menu: BootMenu, busy: Boolean, actions: Actions) {
+    ContentCard(
+        title = stringResource(R.string.boot_text_size_section),
+        subtitle = stringResource(if (menu.canSizeText) R.string.boot_text_size_body else R.string.boot_text_size_unavailable),
+        icon = Icons.Rounded.Tune,
+    ) {
+        SegmentedChoice(
+            labels = BOOT_TEXT_SIZES.map { stringResource(it.second) },
+            selectedIndex = BOOT_TEXT_SIZES.indexOfFirst { it.first == menu.textSize }.coerceAtLeast(0),
+            enabled = !busy && menu.canSizeText,
+        ) { actions.setBootTextSize(BOOT_TEXT_SIZES[it].first) }
+        SwitchRow(stringResource(R.string.boot_theme_title), stringResource(if (menu.canTheme) R.string.boot_theme_body else R.string.boot_theme_unavailable),
+            menu.isThemed && menu.canTheme, !busy && menu.canTheme, actions.setBootTheme)
+    }
+}
+
+@Composable
 private fun BootOptionsCard(menu: BootMenu, busy: Boolean, actions: Actions) {
     ContentCard(title = stringResource(R.string.boot_options_section), icon = Icons.Rounded.Tune, accent = Accent.TERTIARY) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             SwitchRow(stringResource(R.string.boot_hide_menu_title), stringResource(R.string.boot_hide_menu_body),
                 menu.isMenuHidden, !busy, actions.setBootMenuHidden)
-            // Hidden until the GRUB on every install can save it (#200).
+            // The daemon says remember_ok only where the GRUB on every ESP has save_env (#200).
             if (REMEMBER_OFFERED) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 SwitchRow(stringResource(R.string.boot_remember_title), stringResource(if (menu.canRememberChoice) R.string.boot_remember_body else R.string.boot_remember_unavailable),
@@ -1157,4 +1195,4 @@ fun FailedScreen(state: FlowState, actions: Actions) {
 
 private const val ENCRYPT_OFFERED = false
 
-private const val REMEMBER_OFFERED = false
+private const val REMEMBER_OFFERED = true

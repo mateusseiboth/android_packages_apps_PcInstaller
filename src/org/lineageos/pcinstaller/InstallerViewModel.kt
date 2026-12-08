@@ -68,7 +68,7 @@ class InstallerViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     private fun load(client: InstallerClient): FlowEvent = client.info().fold(
-        { source -> client.partitions().fold({ FlowEvent.Loaded(source, it, findPatches(client, source), RunningSystem.read(), findAddons(client, source)) }, FlowEvent::LoadFailed) },
+        { source -> client.partitions().fold({ FlowEvent.Loaded(source, it, findPatches(client, source), RunningSystem.read(), findAddons(client, source), findLoadersKept(client, source)) }, FlowEvent::LoadFailed) },
         FlowEvent::LoadFailed,
     )
 
@@ -79,6 +79,10 @@ class InstallerViewModel(application: Application) : AndroidViewModel(applicatio
     /** Only an installed system has add-ons; a daemon without ADDONS shows none. */
     private fun findAddons(client: InstallerClient, source: SourceInfo): List<Addon> =
         source.installed?.let { client.addons().fold({ it }, { emptyList() }) }.orEmpty()
+
+    /** Only an installed system keeps loaders; a daemon without LOADERS has none. */
+    private fun findLoadersKept(client: InstallerClient, source: SourceInfo): Boolean =
+        source.installed != null && client.loadersKept().fold({ it }, { false })
 
     private fun onProgress(step: InstallStep, percent: Int) =
         on(FlowEvent.Progressed(step, percent))
@@ -175,6 +179,18 @@ class InstallerViewModel(application: Application) : AndroidViewModel(applicatio
     private fun onApplied(): FlowEvent {
         downloadDir.deleteRecursively()
         return FlowEvent.Installed
+    }
+
+    fun askReinstallLoaders() = on(FlowEvent.LoadersAsked)
+
+    fun cancelReinstallLoaders() = on(FlowEvent.LoadersCancelled)
+
+    /** Puts the loaders an update left behind on the disk again; the screen stays and shows the result. */
+    fun reinstallLoaders() {
+        if (_busy.value || !state.value.isConfirmingLoaders) return
+        runDaemon(FlowEvent::LoadersFailed) { client ->
+            client.reinstallLoaders().fold(FlowEvent::LoadersReinstalled, FlowEvent::LoadersFailed)
+        }
     }
 
     fun askRemovePatch(patch: Patch) = on(FlowEvent.PatchRemoveAsked(patch))
@@ -277,6 +293,10 @@ class InstallerViewModel(application: Application) : AndroidViewModel(applicatio
     fun setBootMenuHidden(hidden: Boolean) = changeBootMenu { it.setBootMenuHidden(hidden) }
 
     fun setBootRemember(remember: Boolean) = changeBootMenu { it.setBootRemember(remember) }
+
+    fun setBootTextSize(size: Int) = changeBootMenu { it.setBootTextSize(size) }
+
+    fun setBootTheme(themed: Boolean) = changeBootMenu { it.setBootTheme(themed) }
 
     fun setBootEntry(entry: BootEntry, name: String, params: String) =
         changeBootMenu { it.setBootEntry(entry.key, name, params) }

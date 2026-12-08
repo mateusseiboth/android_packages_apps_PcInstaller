@@ -194,6 +194,14 @@ data class BootMenu(
     val isLastChoiceRemembered: Boolean = false,
     /** Every menu sits on a file system GRUB can write to; false: remembering does nothing there. */
     val canRememberChoice: Boolean = true,
+    /** Text size of the menu in pixels (16, 24, 32 or 40); 0: by the screen's size. */
+    val textSize: Int = 0,
+    /** Every ESP's GRUB has the fonts; false: the size cannot be chosen yet (a GRUB from before the fonts). */
+    val canSizeText: Boolean = false,
+    /** The menu is drawn with the theme (the capybara); false: the plain menu. */
+    val isThemed: Boolean = true,
+    /** Some ESP's GRUB has the theme built in; false: there is nothing to switch yet. */
+    val canTheme: Boolean = false,
 )
 
 /** The daemon's error codes (README, "Errors"), plus the client's own. */
@@ -223,6 +231,8 @@ enum class InstallError(val code: String) {
     EFI_FAILED("efi_failed"),
     BOOT_FAILED("boot_failed"),
     MENU_FAILED("menu_failed"),
+    /** REINSTALL_LOADERS: no update has left a copy of the loaders. */
+    NO_LOADERS("no_loaders"),
     NOT_INSTALLED("not_installed"),
     RUNNING_SYSTEM("running_system"),
     NO_UPDATE_SOURCE("no_update_source"),
@@ -250,6 +260,15 @@ enum class InstallError(val code: String) {
 
     companion object {
         fun fromCode(code: String?): InstallError = entries.firstOrNull { it.code == code } ?: UNKNOWN
+    }
+}
+
+/** How the loaders on the disk went when they were put there again (the `loaders` field of the reply). */
+enum class LoadersResult(val wire: String) {
+    UPDATED("updated"), SAME("same"), NOT_OURS("not_ours"), OTHER_KEY("other_key"), BAD("bad"), FAILED("failed");
+
+    companion object {
+        fun fromWire(wire: String?): LoadersResult = entries.firstOrNull { it.wire == wire } ?: FAILED
     }
 }
 

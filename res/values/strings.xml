@@ -239,9 +239,20 @@
     <string name="boot_options_section">Menu options</string>
     <string name="boot_hide_menu_title">Hide the menu</string>
     <string name="boot_hide_menu_body">Starts the default system right away. Press Esc to show the menu.</string>
+    <string name="boot_text_size_section">Text size</string>
+    <string name="boot_text_size_body">Size of the text in the startup menu. Applies on the next start.</string>
+    <string name="boot_text_size_unavailable">Not available yet. Apply a system update to get it.</string>
+    <string name="boot_text_size_auto">Automatic</string>
+    <string name="boot_text_size_small">Small</string>
+    <string name="boot_text_size_medium">Medium</string>
+    <string name="boot_text_size_large">Large</string>
+    <string name="boot_text_size_huge">Extra large</string>
+    <string name="boot_theme_title">Use the menu theme</string>
+    <string name="boot_theme_body">Shows the menu with the picture and icons. Applies on the next start.</string>
+    <string name="boot_theme_unavailable">Not available yet. Apply a system update to get it.</string>
     <string name="boot_remember_title">Remember the last choice</string>
     <string name="boot_remember_body">Starts the system you used last time.</string>
-    <string name="boot_remember_unavailable">Not available here. The startup menu is on a disk where the last choice cannot be saved.</string>
+    <string name="boot_remember_unavailable">Not available here. Applying a system update may enable it.</string>
     <string name="boot_edit">Edit</string>
     <string name="boot_edit_title">Startup options</string>
     <string name="boot_name_label">Name in the menu</string>
@@ -263,4 +274,14 @@
     <string name="boot_chip_copy">Copy</string>
     <string name="boot_move_up">Move up</string>
     <string name="boot_move_down">Move down</string>
+    <string name="loaders_reinstall">Reinstall startup menu</string>
+    <string name="loaders_confirm">The startup menu is installed again with its latest fixes. Your systems and files stay as they are.</string>
+    <string name="loaders_confirm_button">Reinstall</string>
+    <string name="loaders_updated">Startup menu reinstalled.</string>
+    <string name="loaders_same">The startup menu is already up to date.</string>
+    <string name="loaders_not_ours">This computer has no LineageOS startup menu to reinstall.</string>
+    <string name="loaders_other_key">The startup menu belongs to another system and was left as it is.</string>
+    <string name="loaders_bad">The saved startup menu is damaged. Install the next update to get it again.</string>
+    <string name="loaders_failed">The startup menu could not be reinstalled. It was left as it was. Try again.</string>
+    <string name="error_no_loaders">No startup menu is saved yet. Install the next update first.</string>
 </resources>

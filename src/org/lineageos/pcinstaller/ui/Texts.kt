@@ -10,6 +10,7 @@ import org.lineageos.pcinstaller.core.DataForm
 import org.lineageos.pcinstaller.core.DownloadPhase
 import org.lineageos.pcinstaller.core.DownloadProgress
 import org.lineageos.pcinstaller.core.InstallError
+import org.lineageos.pcinstaller.core.LoadersResult
 import org.lineageos.pcinstaller.core.RoomShortage
 import org.lineageos.pcinstaller.core.InstallStep
 import org.lineageos.pcinstaller.core.SystemForm
@@ -39,6 +40,7 @@ object Texts {
         InstallError.IO_ERROR to R.string.error_io_error,
         InstallError.BOOT_FAILED to R.string.error_boot_failed,
         InstallError.MENU_FAILED to R.string.error_menu_failed,
+        InstallError.NO_LOADERS to R.string.error_no_loaders,
         InstallError.NOT_INSTALLED to R.string.error_not_installed,
         InstallError.RUNNING_SYSTEM to R.string.error_running_system,
         InstallError.NO_UPDATE_SOURCE to R.string.error_no_update_source,
@@ -95,6 +97,17 @@ object Texts {
         "vfat" to "FAT32", "iso9660" to "ISO 9660", "erofs" to "EROFS", "swap" to "swap",
         "bitlocker" to "BitLocker", "luks" to "LUKS", "lvm" to "LVM",
     )
+
+    private val LOADERS = mapOf(
+        LoadersResult.UPDATED to R.string.loaders_updated,
+        LoadersResult.SAME to R.string.loaders_same,
+        LoadersResult.NOT_OURS to R.string.loaders_not_ours,
+        LoadersResult.OTHER_KEY to R.string.loaders_other_key,
+        LoadersResult.BAD to R.string.loaders_bad,
+        LoadersResult.FAILED to R.string.loaders_failed,
+    )
+
+    fun loaders(result: LoadersResult): Int = LOADERS.getValue(result)
 
     fun error(error: InstallError): Int = ERRORS[error] ?: R.string.error_unknown
 

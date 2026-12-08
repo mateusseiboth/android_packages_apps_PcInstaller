@@ -6,6 +6,8 @@
  *   pc-installd --socket PATH [--root DIR]  serve on PATH; DIR replaces /sys, /dev/block, ... (host trials)
  *   pc-installd --cmdline FOLDER EXTRA      print an installed system's kernel command line
  *   pc-installd --grub-entry FOLDER ID TITLE [previous]  print its GRUB menu entry
+ *   pc-installd --grub-menu DIR PANEL_PX    rewrite DIR/grub.cfg (entries in DIR/entries) as for a GRUB with every
+ *                                           font and the theme, on a panel PANEL_PX pixels on its short side
  */
 #define _GNU_SOURCE
 #include <errno.h>
@@ -18,7 +20,9 @@
 #include <sys/un.h>
 #include <unistd.h>
 
+#include "bootfiles.h"
 #include "grubcfg.h"
+#include "menus.h"
 #include "proto.h"
 #include "server.h"
 #include "util.h"
@@ -193,6 +197,16 @@ static int print_grub_entry(int argc, char **argv)
 	return 0;
 }
 
+static int print_grub_menu(int argc, char **argv)
+{
+	(void)argc;
+	unsigned caps = GRUB_CAP_ENV | GRUB_CAP_THEME;
+	for (int i = 0; i < GRUB_FONT_COUNT; i++)
+		caps |= GRUB_CAP_FONT_BASE << i;
+	struct menu_target t = { 1, 0, caps, atoi(argv[3]) };
+	return rebuild_menu_with(argv[2], "", NULL, &t) ? 1 : 0;
+}
+
 static const struct {
 	const char *flag;
 	int min_args;
@@ -200,6 +214,7 @@ static const struct {
 } MODES[] = {
 	{ "--cmdline", 4, print_cmdline },
 	{ "--grub-entry", 5, print_grub_entry },
+	{ "--grub-menu", 4, print_grub_menu },
 };
 
 int main(int argc, char **argv)

@@ -20,4 +20,8 @@
   builder signs with their own). EFI/BOOT is ours only when it holds our GRUB, never because BOOTX64.EFI is shim.
   Randomness goes through `sys_ops.fill_random` so tests stay deterministic.
 - Protocol changes: update `installd/src/server.c`, `core/.../InstallerClient.kt` and the README table together.
+- The ESP's loaders (`bootfiles.c`): refreshed only from a package's `bootloader` member, never any other way; what
+  the GRUB there can do (save_env, fonts, theme) is read from its binary, so `grub.cfg` never uses a command the GRUB
+  lacks. New menu features check `read_grub_caps`, not a version.
+- Kept loaders: the last `bootloader` member stays in `<install>/boot/` (`keep_boot_bundle`); `REINSTALL_LOADERS` reapplies it through `refresh_bootloader`, never another way.
 - Commits: no AI attribution lines.

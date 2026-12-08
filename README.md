@@ -60,6 +60,24 @@ the device tree only adds both to `PRODUCT_PACKAGES`.
     user put there stay), or only its menu entry when its folder was not found. The time the menu waits is
     3, 5, 10 or 30 seconds. pc-installd keeps these choices in every menu directory (`boot-menu.conf`) and
     applies them each time it rebuilds a `grub.cfg`, so installs, updates, patches and removals keep them.
+    Two more choices depend on the GRUB that sits on the ESP (see "The loaders on the ESP"): "Remember the last
+    choice" and "Text size" (Automatic, Small, Medium, Large, Extra large: 16, 24, 32, 40 px) with a "Use the menu theme" switch under it (`theme=0` in `boot-menu.conf`; off with the size on Automatic keeps the plain firmware-console menu, off with a chosen size keeps that font without the theme). Both are offered only
+    when every ESP's GRUB has `save_env` / the built-in fonts; an older install gets them after an update that
+    carries the loaders.
+
+  **The loaders on the ESP.** An update or patch may carry a `bootloader` member (`make_update.py --bootloader`:
+  a ustar of `shimx64.efi`, `mmx64.efi`, `grubx64.efi` and the builder's `.der`). After the commit pc-installd
+  refreshes `EFI/LineageOS` on every ESP that has our menu (`bootfiles.c`): it checks that the files are signed
+  x86-64 EFI programs and that the `.der` is the one already on the ESP (another builder's key: left alone), writes
+  each file to `NAME.tmp` and renames it, keeps what it replaces in `EFI/LineageOS/backup/`, puts everything back if
+  a write fails, and also refreshes `EFI/BOOT` when that holds our loader. It reads nothing of other systems. The
+  update stands whatever the result is; the final `OK` carries `loaders=updated|same|not_ours|other_key|bad|failed`.
+  What the GRUB can do is read from its binary (`save_env`, `fonts/pc-<px>.pf2`, `theme/icons/lineage.png`), so
+  `grub.cfg` only gets `save_env` lines, the font and the theme where that GRUB has them (#200, #203). The text size
+  follows the panel's short side (`/sys/class/drm`, `display.c`): up to 1200 px the firmware console stays, 24 up to
+  1600, 32 up to 2159, 40 above; the person's choice wins. The fonts and the theme (the capybara, entry icons) are in
+  the signed GRUB's memdisk (`iso/build_iso.py`, `iso/grub_theme.py`). `pc-installd --grub-menu DIR PANEL_PX` writes
+  that `grub.cfg` on the host; `iso/test_grub_menu.py` shows it in QEMU.
 
   Each package command reopens the file and sends its descriptor with the command line
   (`LocalSocket.setFileDescriptorsForSend`, cleared right after the write); `APPLY_PACKAGE` carries the app's
@@ -233,13 +251,13 @@ data lines, then `OK` or `ERR code=<error>`.
 | `FIND_UPDATE` | `UPDATE source= version= build_utc= current_version= current_utc= newer=0/1 mok_enrolled= mok_queued=` | installed system: finds a live USB drive and makes it the source of the next `INSTALL` |
 | `ENROLL_KEY` | `MOK password=<8 digits>` | queues the source's key for MokManager (`source_missing` without it, `efi_failed` when the variables cannot be written) |
 | `PACKAGE_INFO` (+fd) | none: `OK type= version= name= description= flavor= build= current_build= current_flavor= kernel= initrd= system= overlay= size=` | installed system: reads an update or patch file; the app also refuses an update of another flavor and a patch whose `build` is not `current_build` |
-| `APPLY_PACKAGE locale=` (+fd) | `PROGRESS step= percent=`, then `OK reboot=1` | stages the update (next boot) or applies the patch |
+| `APPLY_PACKAGE locale=` (+fd) | `PROGRESS step= percent=`, then `OK reboot=1 [loaders=]` | stages the update (next boot) or applies the patch; `loaders` only when the package carried the `bootloader` member |
 | `PATCHES` | `PATCH name= version= description= kernel= initrd=` | the applied patches, in name order |
 | `REMOVE_PATCH name=` | none: `OK reboot=1` | deletes the patch (it stops at the next boot) and puts back `kernel.old`/`initrd.old.img` when it replaced them and no other patch did; `bad_request` for an unknown name |
 | `ADDONS` | `ADDON name= title= version= size= bundled=` | the add-ons laid over the system at boot (`addons/*.img`), in name order; `bundled=1`: the installer wrote it (no json next to it, or `google`/`none`), so it cannot be removed here |
 | `REMOVE_ADDON name=` | none: `OK reboot=1` | deletes the add-on (it stops at the next boot); `bad_request` for an unknown or bundled one |
-| `BOOT_MENU` | `MENU menus= timeout= hide_menu= remember= remember_ok=`, then `ENTRY key= kind=lineage/other/copy title= id= part= folder= found= running= hidden= default= in_menu= copy= base= name= params= cmdline=` | the startup menu: `menus` counts the menu directories (0: no menu of ours), each install of the menus and each one found on a disk (`found=0`: its folder is gone, `in_menu=0`: it has no entry), then the other systems and the copies, in the order the person chose; `default=1` on what `grub.cfg` starts; `name`: the title the person gave it, `params`: the kernel parameters they added, `cmdline`: the install's own parameters, `base`: the install a copy starts from; `hide_menu=1`: only Esc shows the menu, `remember=1`: the last system started is the next default, `remember_ok=0`: a menu directory sits on a file system GRUB cannot write (only ext4 and vfat/ESP can), so no `grubenv` is kept and no `save_env` is written there; the page says remembering is unavailable |
-| `SET_BOOT_MENU default= timeout= hide_menu=0/1 remember=0/1` | none | any of the fields: the entry started by default (one with `in_menu=1`; it is shown again if hidden) and the seconds the menu waits (1 to 300); `bad_request` otherwise, `no_menu` without a menu |
+| `BOOT_MENU` | `MENU menus= timeout= hide_menu= remember= remember_ok= text_size= text_size_ok= theme= theme_ok=`, then `ENTRY key= kind=lineage/other/copy title= id= part= folder= found= running= hidden= default= in_menu= copy= base= name= params= cmdline=` | the startup menu: `menus` counts the menu directories (0: no menu of ours), each install of the menus and each one found on a disk (`found=0`: its folder is gone, `in_menu=0`: it has no entry), then the other systems and the copies, in the order the person chose; `default=1` on what `grub.cfg` starts; `name`: the title the person gave it, `params`: the kernel parameters they added, `cmdline`: the install's own parameters, `base`: the install a copy starts from; `hide_menu=1`: only Esc shows the menu, `remember=1`: the last system started is the next default, `remember_ok=0`: a menu directory sits on a file system GRUB cannot write (only ext4 and vfat/ESP can), so no `grubenv` is kept and no `save_env` is written there; the page says remembering is unavailable |
+| `SET_BOOT_MENU default= timeout= hide_menu=0/1 remember=0/1 text_size=0/16/24/32/40 theme=0/1` | none | any of the fields (`text_size` 0: by the panel; `theme=0`: no gfxmenu theme, and with `text_size` 0 no gfxterm either, the plain console menu of before, while a chosen size still gets its font; written to `boot-menu.conf` as `theme=0`, absent means on; `remember_ok`, `text_size_ok` and `theme_ok` say whether the GRUBs on the ESPs can do it): the entry started by default (one with `in_menu=1`; it is shown again if hidden) and the seconds the menu waits (1 to 300); `bad_request` otherwise, `no_menu` without a menu |
 | `HIDE_BOOT_ENTRY key= hidden=0/1` | none | hides an entry from every menu or shows it again; hiding the default entry drops that choice; `running_system` for the running install |
 | `SET_BOOT_ENTRY key= name= params=` | none | the menu title and the extra kernel parameters of an entry (`name` of any entry, `params` of an install or a copy); an empty value clears it; printable text without quotes, `$`, backslash, backtick, braces, `;`, `|`, `&`, `<`, `>`, `#`, parentheses (`bad_request`) |
 | `ADD_BOOT_COPY base= name= params=` | `OK key=copy-N` | a copy of the install entry `base` with its own title and parameters (`bad_request` unless `base` is an install in the menu); `menu_failed` when the table is full |
@@ -264,12 +282,18 @@ old=<bytes>` line comes before the `ERR`: the app names the disk and how much is
 previous system, `system.old.img` or `system.old/`) covers the gap it offers `DROP_PREVIOUS`, which deletes it,
 refreshes the boot menus and answers `OK`; the app then sends the same file again.
 
+Loaders kept: when a package carries the `bootloader` member, `APPLY_PACKAGE` also keeps it in `<install>/boot/`
+(only the latest copy). `LOADERS` answers `OK loaders_kept=0|1`; the update screen enables "Reinstall startup
+menu" only when it is 1. `REINSTALL_LOADERS` puts that copy on every ESP with our menu through the same checks
+(same key only, our folders only, backup and rollback in `EFI/LineageOS/backup/`), rewrites every `grub.cfg`
+and answers `OK loaders=updated|same|not_ours|other_key|bad|failed`, or `ERR code=no_loaders` when no copy is kept.
+
 ### Errors
 
 `bad_request`, `bad_folder`, `unknown_partition`, `source_missing`, `source_partition`, `no_esp`,
 `no_boot_room`, `fs_unsupported`, `bitlocker`, `encrypted`, `lvm`, `raid`, `fs_images_only`, `file_too_large`,
 `no_space`, `data_too_small`, `data_exists`, `no_data_to_keep`, `mount_failed`, `copy_failed`, `data_failed`,
-`esp_failed`, `efi_failed`, `boot_failed`, `menu_failed`, `io_error`, `not_installed`, `running_system`,
+`esp_failed`, `efi_failed`, `boot_failed`, `menu_failed`, `no_loaders`, `io_error`, `not_installed`, `running_system`,
 `no_update_source`, `no_menu`, and for the package commands `bad_package`, `bad_signature`, `no_certificate`,
 `wrong_flavor`, `wrong_base`, `no_room`, `io`. The app adds `daemon_unreachable`, `file_unreadable` (the
 picked file cannot be opened), `network` and `catalog_unreadable` (the online list), `download_failed` and

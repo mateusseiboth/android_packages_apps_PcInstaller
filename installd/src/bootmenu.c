@@ -7,6 +7,8 @@
 #include <unistd.h>
 
 #include "biosboot.h"
+#include "bootfiles.h"
+#include "display.h"
 #include "efifiles.h"
 #include "grubcfg.h"
 #include "layout.h"
@@ -66,7 +68,12 @@ static void add_scanned_place(struct machine_scan *s, const struct partition *p,
 
 static void scan_esp(const char *mounted, const struct partition *p, struct machine_scan *s)
 {
+	char dir[PATH_MAX];
 	add_scanned_place(s, p, mounted, 1);
+	snprintf(dir, sizeof dir, "%s/%s", mounted, find_menu_dir(1));
+	for (int i = 0; i < s->place_count; i++)
+		if (s->places[i].is_efi && !strcmp(s->places[i].part->name, p->name))
+			s->places[i].caps = read_grub_caps(dir);
 	s->efi_count += find_efi_systems(mounted, p->uuid, s->efi + s->efi_count, MAX_OTHERS - s->efi_count);
 }
 
@@ -114,7 +121,7 @@ void add_menu_place(struct machine_scan *s, const struct partition *part, int is
 		if (!strcmp(s->places[i].part->name, part->name) && s->places[i].is_efi == is_efi)
 			return;
 	if (s->place_count < MAX_MENU_PLACES)
-		s->places[s->place_count++] = (struct menu_place){ part, is_efi };
+		s->places[s->place_count++] = (struct menu_place){ part, is_efi, 0 };
 }
 
 /* ---- writing every menu --------------------------------------------------------------- */
@@ -150,6 +157,16 @@ static void build_others(const struct machine_scan *s, int is_efi, const struct 
 	}
 }
 
+/* What this menu directory is written for: the file system and, on an ESP, what the GRUB there can do (a GRUB
+ * from before #200 has no save_env, one from before #203 has no fonts). */
+static struct menu_target find_target(const struct sys_env *env, const struct menu_place *place, const char *dir)
+{
+	unsigned caps = place->is_efi ? read_grub_caps(dir) : ~0u;
+	struct menu_target t = { place->is_efi != 0, is_env_fs(place->part->fs) && (caps & GRUB_CAP_ENV) != 0, caps,
+				 place->is_efi ? read_display_size(env) : 0 };
+	return t;
+}
+
 /* The settings this menu goes by: the ones being applied, its own, or (a menu without any yet) the scan's. */
 static int sync_settings(const char *dir, const struct machine_scan *s, const struct menu_settings *chosen,
 			 struct menu_settings *out)
@@ -176,6 +193,7 @@ static int run_in_place(const struct sys_env *env, const struct machine_scan *s,
 	snprintf(dir, sizeof dir, "%s/%s", mounted, find_menu_dir(place->is_efi));
 	if (sync_settings(dir, s, chosen, &settings))
 		return -1;
+	settings.is_remembered = settings.is_remembered && find_target(env, place, dir).can_remember;
 	build_others(s, place->is_efi, &settings, others, OTHERS_MAX);
 	return action(env, place, dir, others, id, entry);
 }
@@ -202,8 +220,8 @@ static int run_in_places(const struct sys_env *env, const struct sys_ops *ops, c
 static int save_entry_in(const struct sys_env *env, const struct menu_place *place, const char *dir,
 			 const char *others, const char *id, const char *entry)
 {
-	(void)env;
-	return make_dirs(dir, 0755) || save_menu_entry(dir, id, entry) || rebuild_menu_for(dir, others, id, place->is_efi, is_env_fs(place->part->fs));
+	const struct menu_target t = find_target(env, place, dir);
+	return make_dirs(dir, 0755) || save_menu_entry(dir, id, entry) || rebuild_menu_with(dir, others, id, &t);
 }
 
 int apply_menu_entry(const struct sys_env *env, const struct sys_ops *ops, const struct machine_scan *s,
@@ -218,6 +236,37 @@ int apply_install_entry(const struct sys_env *env, const struct sys_ops *ops, co
 	char entry[8192];
 	struct entry_params p = { folder, id, find_place_name(place), read_previous_flags(dir) };
 	return build_install_entry(entry, sizeof entry, &p) || apply_menu_entry(env, ops, s, id, entry) ? -1 : 0;
+}
+
+/* ---- the loaders ---------------------------------------------------------------------- */
+
+/* What the caller hears of several ESPs: a failure first, then a change, then a refusal. */
+static int rank_refresh(enum boot_refresh r)
+{
+	static const int RANK[] = {
+		[BOOT_REFRESH_FAILED] = 5, [BOOT_REFRESH_UPDATED] = 4, [BOOT_REFRESH_BAD] = 3,
+		[BOOT_REFRESH_OTHER_KEY] = 2, [BOOT_REFRESH_NOT_OURS] = 1, [BOOT_REFRESH_SAME] = 0,
+	};
+	return RANK[r];
+}
+
+int apply_bootloader(const struct sys_env *env, const struct sys_ops *ops, const struct machine_scan *s,
+		     const char *bundle_dir, enum boot_refresh *result)
+{
+	char mounted[PATH_MAX];
+	int seen = 0;
+	build_mount_dir(mounted, sizeof mounted, env, "esp-refresh");
+	for (int i = 0; i < s->place_count; i++) {
+		if (!s->places[i].is_efi)
+			continue;
+		enum boot_refresh r = BOOT_REFRESH_FAILED;
+		if (!mount_part(env, ops, s->places[i].part, mounted, 0)) {
+			r = refresh_bootloader(mounted, bundle_dir);
+			ops->umount(env, mounted);
+		}
+		*result = !seen++ || rank_refresh(r) > rank_refresh(*result) ? r : *result;
+	}
+	return seen ? 0 : -1;
 }
 
 /* ---- removing ------------------------------------------------------------------------- */
@@ -256,7 +305,8 @@ static int drop_entry_in(const struct sys_env *env, const struct menu_place *pla
 		return -1;
 	if (!count_menu_entries(dir))
 		return REMOVERS[place->is_efi != 0](env, place, dir);
-	return rebuild_menu_for(dir, others, NULL, place->is_efi, is_env_fs(place->part->fs));
+	const struct menu_target t = find_target(env, place, dir);
+	return rebuild_menu_with(dir, others, NULL, &t);
 }
 
 int drop_menu_entry(const struct sys_env *env, const struct sys_ops *ops, const struct machine_scan *s,
@@ -278,14 +328,14 @@ int count_efi_menus(const struct machine_scan *s)
 static int rebuild_in(const struct sys_env *env, const struct menu_place *place, const char *dir, const char *others,
 		      const char *id, const char *entry)
 {
-	(void)env;
 	char grubenv[PATH_MAX + 16];
+	const struct menu_target t = find_target(env, place, dir);
 	(void)id;
 	(void)entry;
 	/* A new default or a new set of entries starts from the settings again, not from the last choice. */
 	snprintf(grubenv, sizeof grubenv, "%s/grubenv", dir);
 	unlink(grubenv);
-	return rebuild_menu_for(dir, others, NULL, place->is_efi, is_env_fs(place->part->fs));
+	return rebuild_menu_with(dir, others, NULL, &t);
 }
 
 int apply_menu_settings(const struct sys_env *env, const struct sys_ops *ops, const struct machine_scan *s,

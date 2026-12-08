@@ -112,7 +112,7 @@ class CmdlineTest(unittest.TestCase):
 
     def test_prints_the_grub_entry(self):
         entry = run("--grub-entry", "lineage", "00ff", "Dados", "previous")
-        self.assertIn('menuentry "LineageOS (Dados)" --id lineage-00ff', entry)
+        self.assertIn('menuentry "LineageOS (Dados)" --class lineage --id lineage-00ff', entry)
         self.assertIn("pc.previous=1", entry)
         self.assertIn("--file /lineage/install-00ff.id", entry)
 

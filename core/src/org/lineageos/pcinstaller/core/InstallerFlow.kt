@@ -51,6 +51,10 @@ data class FlowState(
     /** The startup menu screen: what pc-installd read (null while loading), and the install to remove. */
     val bootMenu: BootMenu? = null,
     val installToRemove: BootEntry? = null,
+    /** Update home: a copy of the startup menu's loaders is kept, the confirmation, and how the last reinstall went. */
+    val isLoadersKept: Boolean = false,
+    val isConfirmingLoaders: Boolean = false,
+    val loadersResult: LoadersResult? = null,
 ) {
     fun keyStep(): KeyStep = when {
         source?.uefi != true -> KeyStep.NONE
@@ -81,6 +85,7 @@ sealed interface FlowEvent {
         val patches: List<Patch> = emptyList(),
         val running: RunningBuild? = null,
         val addons: List<Addon> = emptyList(),
+        val isLoadersKept: Boolean = false,
     ) : FlowEvent
     data class LoadFailed(val error: InstallError) : FlowEvent
     data class PartitionChosen(val partition: Partition, val state: InstallState) : FlowEvent
@@ -126,6 +131,10 @@ sealed interface FlowEvent {
     data class BootMenuFailed(val error: InstallError) : FlowEvent
     data class InstallRemoveAsked(val entry: BootEntry) : FlowEvent
     data object InstallRemoveCancelled : FlowEvent
+    data object LoadersAsked : FlowEvent
+    data object LoadersCancelled : FlowEvent
+    data class LoadersReinstalled(val result: LoadersResult) : FlowEvent
+    data class LoadersFailed(val error: InstallError) : FlowEvent
 }
 
 /** The installer's screens as a pure state machine; the view model runs the daemon calls and feeds events. */
@@ -196,6 +205,10 @@ object InstallerFlow {
         is FlowEvent.BootMenuFailed -> s.copy(error = e.error)
         is FlowEvent.InstallRemoveAsked -> s.copy(installToRemove = e.entry.takeIf { it.isRemovable })
         FlowEvent.InstallRemoveCancelled -> s.copy(installToRemove = null)
+        FlowEvent.LoadersAsked -> s.copy(isConfirmingLoaders = s.isLoadersKept, loadersResult = null, error = null)
+        FlowEvent.LoadersCancelled -> s.copy(isConfirmingLoaders = false)
+        is FlowEvent.LoadersReinstalled -> s.copy(isConfirmingLoaders = false, loadersResult = e.result, error = null)
+        is FlowEvent.LoadersFailed -> s.copy(isConfirmingLoaders = false, loadersResult = null, error = e.error)
     }
 
     /** Cancelling is the person's choice, not an error to show. */
@@ -231,7 +244,7 @@ object InstallerFlow {
     private fun onLoaded(s: FlowState, e: FlowEvent.Loaded): FlowState {
         val screen = findLoadedScreen(e.source)
         val error = InstallError.SOURCE_MISSING.takeIf { screen == Screen.FAILED }
-        return s.copy(source = e.source, partitions = e.partitions, patches = e.patches, addons = e.addons, running = e.running, offer = null,
+        return s.copy(source = e.source, partitions = e.partitions, patches = e.patches, addons = e.addons, running = e.running, offer = null, isLoadersKept = e.isLoadersKept, loadersResult = null,
             screen = screen, error = error)
     }
 

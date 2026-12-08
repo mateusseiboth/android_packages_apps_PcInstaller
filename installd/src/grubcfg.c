@@ -1,4 +1,5 @@
 #include "grubcfg.h"
+#include "bootfiles.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -113,7 +114,7 @@ static void put_variant(struct writer *w, const struct entry_params *p, size_t i
 		 "%1$s    linux /%6$s/%8$s %7$s\n"
 		 "%1$s    initrd /%6$s/%9$s\n"
 		 "%1$s}\n",
-		 indent, title, i ? "" : " --id lineage-", i ? "" : p->id, id_file, p->folder, cmdline,
+		 indent, title, i ? "" : " --class lineage --id lineage-", i ? "" : p->id, id_file, p->folder, cmdline,
 		 VARIANTS[i].kernel(p), VARIANTS[i].initrd(p));
 	put(w, text);
 }
@@ -124,7 +125,7 @@ int build_install_entry(char *out, size_t cap, const struct entry_params *p)
 	char title[160], text[256];
 	put_variant(&w, p, 0, "");
 	build_title(title, sizeof title, "LineageOS (%s): more options", p->title);
-	snprintf(text, sizeof text, "submenu \"%s\" --id lineage-%s-more {\n", title, p->id);
+	snprintf(text, sizeof text, "submenu \"%s\" --class settings --id lineage-%s-more {\n", title, p->id);
 	put(&w, text);
 	for (size_t i = 1; i < sizeof VARIANTS / sizeof *VARIANTS; i++)
 		if (VARIANTS[i].is_wanted(p))
@@ -144,10 +145,12 @@ static const char *const OTHER_COMMANDS[] = {
 int build_keyed_other_entry(char *out, size_t cap, const struct other_system *o, const char *key)
 {
 	struct writer w = { out, cap, 0, 0 };
-	char title[160], command[256], id[MENU_KEY_MAX + 8], text[704];
+	char title[160], command[256], id[MENU_KEY_MAX + 32], text[704];
 	build_title(title, sizeof title, "%s", o->title);
 	snprintf(command, sizeof command, OTHER_COMMANDS[o->kind], o->loader);
-	snprintf(id, sizeof id, "%s%s", key ? " --id " : "", key ? key : "");
+	/* The theme draws the icon of the class (icons/<class>.png in the GRUB's memdisk). */
+	snprintf(id, sizeof id, " --class %s%s%s", strstr(o->title, "Windows") ? "windows" : "os", key ? " --id " : "",
+		 key ? key : "");
 	snprintf(text, sizeof text,
 		 "menuentry \"%s\"%s {\n    search --no-floppy --set=root --fs-uuid %s\n    %s\n}\n\n", title, id,
 		 o->uuid, command);
@@ -184,6 +187,22 @@ static void put_remembered_default(struct writer *w, const struct menu_choice *c
 	put(w, text);
 }
 
+/* The fonts are in the memdisk of the signed GRUB: Secure Boot refuses a font read from the disk. When the font
+ * does not load the menu stays on the firmware's console. */
+static void put_font(struct writer *w, const struct menu_choice *c)
+{
+	char text[400], path[48], theme[96] = "", name[48];
+	if (!c->font_px)
+		return;
+	build_font_path(path, sizeof path, c->font_px);
+	build_theme_path(name, sizeof name, c->font_px);
+	if (c->has_theme)
+		snprintf(theme, sizeof theme, "    set theme=(memdisk)/%s\n", name);
+	snprintf(text, sizeof text,
+		 "if loadfont (memdisk)/%s; then\n    set gfxmode=auto\n    terminal_output gfxterm\n%sfi\n", path, theme);
+	put(w, text);
+}
+
 int build_chosen_menu(char *out, size_t cap, const struct menu_params *m, const struct menu_choice *c)
 {
 	struct writer w = { out, cap, 0, 0 };
@@ -193,6 +212,7 @@ int build_chosen_menu(char *out, size_t cap, const struct menu_params *m, const 
 		 "set timeout=%d\n%sset default=%s\n", c->timeout, c->is_hidden ? "set timeout_style=hidden\n" : "",
 		 c->default_key);
 	put(&w, header);
+	put_font(&w, c);
 	put_remembered_default(&w, c);
 	put(&w, "\n");
 	for (int i = 0; i < m->count; i++) {
@@ -201,7 +221,7 @@ int build_chosen_menu(char *out, size_t cap, const struct menu_params *m, const 
 	}
 	put(&w, m->others);
 	if (m->is_efi)
-		put(&w, "menuentry \"UEFI firmware settings\" {\n    fwsetup\n}\n");
+		put(&w, "menuentry \"UEFI firmware settings\" --class settings {\n    fwsetup\n}\n");
 	return finish(&w);
 }
 

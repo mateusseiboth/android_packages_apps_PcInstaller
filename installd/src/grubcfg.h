@@ -63,6 +63,8 @@ struct menu_choice {
 	int is_hidden;           /* timeout_style=hidden: the menu shows only on Esc or Shift */
 	int is_remembered;       /* the entry started last is the default of the next start */
 	const char *menu_dir;    /* where the menu keeps grubenv (EFI/LineageOS or pc-grub); NULL: not remembered */
+	int font_px;             /* UEFI: text drawn by gfxterm with the font of this size built into GRUB; 0: console */
+	int has_theme;           /* with the font: the theme built into GRUB for that size draws the menu */
 };
 
 /* Titles and kernel arguments the person types go into grub.cfg: printable only, nothing GRUB would parse. */

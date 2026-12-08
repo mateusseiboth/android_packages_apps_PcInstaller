@@ -11,6 +11,7 @@
 #include "addon.h"
 #include "apply.h"
 #include "biosboot.h"
+#include "bootfiles.h"
 #include "disks.h"
 #include "efiboot.h"
 #include "install.h"
@@ -537,7 +538,7 @@ static const char *check_members(struct package *pkg)
 
 static void add_package_fields(struct line *l, const struct manifest *m, const struct apply_job *job)
 {
-	static const char *const ROLES[] = { "kernel", "initrd", "system", "overlay" };
+	static const char *const ROLES[] = { "kernel", "initrd", "system", "overlay", "bootloader" };
 	line_add(l, "type", m->type);
 	line_add(l, "version", m->version);
 	line_add(l, "name", m->name);
@@ -623,6 +624,7 @@ static const char *handle_apply_package(const struct request *q)
 {
 	struct apply_job job;
 	struct package pkg = { 0 };
+	char loaders[16] = "";
 	if (is_addon_zip(q->fd))
 		return handle_apply_addon(q);
 	const char *locale = find_field(q->m, "locale") ? find_field(q->m, "locale") : "";
@@ -632,6 +634,7 @@ static const char *handle_apply_package(const struct request *q)
 		job.locale = locale;
 		job.current_flavor = find_running_flavor(q->s->env);
 		job.room = &room;
+		job.loaders = loaders;
 		run_apply(&job, &pkg, on_progress, (void *)q, &error);
 		q->s->count = 0; /* free space changed */
 		send_room(q, error, &room);
@@ -639,6 +642,33 @@ static const char *handle_apply_package(const struct request *q)
 	close_package(&pkg);
 	if (!error)
 		line_add_u64(q->ok, "reboot", 1);
+	if (!error && *loaders)
+		line_add(q->ok, "loaders", loaders);
+	return error;
+}
+
+static const char *handle_reinstall_loaders(const struct request *q)
+{
+	struct apply_job job;
+	char loaders[16] = "";
+	const char *error = open_running(q, &job);
+	job.loaders = loaders;
+	if (!error)
+		run_reinstall_loaders(&job, &error);
+	if (!error)
+		line_add(q->ok, "loaders", *loaders ? loaders : "failed");
+	return error;
+}
+
+static const char *handle_loaders(const struct request *q)
+{
+	struct apply_job job;
+	int is_kept = 0;
+	const char *error = open_running(q, &job);
+	if (!error && has_kept_loaders(&job, &is_kept))
+		error = "mount_failed";
+	if (!error)
+		line_add_u64(q->ok, "loaders_kept", (unsigned long long)is_kept);
 	return error;
 }
 
@@ -768,10 +798,34 @@ static void send_boot_entry(const struct request *q, const struct boot_entry *e)
 /* Whether GRUB can save the last choice in every menu directory: 0 when one sits on a file system it cannot write. */
 static int can_remember_in_menus(const struct boot_menu *m)
 {
-	for (int i = 0; i < m->scan.place_count; i++)
-		if (!is_env_fs(m->scan.places[i].part->fs))
+	for (int i = 0; i < m->scan.place_count; i++) {
+		const struct menu_place *p = &m->scan.places[i];
+		if (!is_env_fs(p->part->fs) || (p->is_efi && !(p->caps & GRUB_CAP_ENV)))
 			return 0;
+	}
 	return 1;
+}
+
+/* Whether every ESP's GRUB has fonts to choose the text size from (a GRUB from before #203 has none). */
+static int can_size_text_in_menus(const struct boot_menu *m)
+{
+	int has_efi = 0;
+	for (int i = 0; i < m->scan.place_count; i++) {
+		const struct menu_place *p = &m->scan.places[i];
+		has_efi |= p->is_efi;
+		if (p->is_efi && !(p->caps & ~(GRUB_CAP_ENV | GRUB_CAP_THEME)))
+			return 0;
+	}
+	return has_efi;
+}
+
+/* Some EFI menu has a GRUB with the theme built in. */
+static int can_theme_menus(const struct boot_menu *m)
+{
+	for (int i = 0; i < m->scan.place_count; i++)
+		if (m->scan.places[i].is_efi && (m->scan.places[i].caps & GRUB_CAP_THEME))
+			return 1;
+	return 0;
 }
 
 static const char *handle_boot_menu(const struct request *q)
@@ -787,6 +841,10 @@ static const char *handle_boot_menu(const struct request *q)
 	line_add_u64(&l, "hide_menu", (unsigned long long)(m->settings.is_hidden_menu != 0));
 	line_add_u64(&l, "remember", (unsigned long long)(m->settings.is_remembered != 0));
 	line_add_u64(&l, "remember_ok", (unsigned long long)can_remember_in_menus(m));
+	line_add_u64(&l, "text_size", (unsigned long long)m->settings.text_size);
+	line_add_u64(&l, "text_size_ok", (unsigned long long)can_size_text_in_menus(m));
+	line_add_u64(&l, "theme", (unsigned long long)(!m->settings.is_theme_off));
+	line_add_u64(&l, "theme_ok", (unsigned long long)can_theme_menus(m));
 	send_line(q, &l);
 	for (int i = 0; i < m->count; i++)
 		send_boot_entry(q, &m->entries[i]);
@@ -825,22 +883,37 @@ static int find_flag_field(const struct msg *m, const char *name)
 	return strspn(v, "01") == 1 && !v[1] ? *v - '0' : -2;
 }
 
+/* 0 is the automatic choice; the others are the sizes the GRUB's fonts come in. */
+static int is_text_size(unsigned long long size)
+{
+	for (int i = 0; i < GRUB_FONT_COUNT; i++)
+		if (size == (unsigned long long)GRUB_FONT_SIZES[i])
+			return 1;
+	return 0;
+}
+
 static const char *change_choice(const struct request *q, const struct boot_menu *m, struct menu_settings *s)
 {
 	const char *key = find_field(q->m, "default");
 	unsigned long long timeout = 0;
 	int has_timeout = !find_u64(q->m, "timeout", &timeout);
 	int hide = find_flag_field(q->m, "hide_menu"), remember = find_flag_field(q->m, "remember");
-	if (!key && !has_timeout && hide == -1 && remember == -1)
+	unsigned long long size = 0;
+	int has_size = !find_u64(q->m, "text_size", &size), theme = find_flag_field(q->m, "theme");
+	if (!key && !has_timeout && hide == -1 && remember == -1 && !has_size && theme == -1)
+		return "bad_request";
+	if (has_size && size && !is_text_size(size))
 		return "bad_request";
 	if ((key && !is_choosable(find_boot_entry(m, key))) || (has_timeout && (!timeout || timeout > MAX_TIMEOUT)) ||
-	    hide == -2 || remember == -2)
+	    hide == -2 || remember == -2 || theme == -2)
 		return "bad_request";
 	if (key)
 		apply_default_entry(s, key);
 	s->timeout = has_timeout ? (int)timeout : s->timeout;
 	s->is_hidden_menu = hide >= 0 ? hide : s->is_hidden_menu;
 	s->is_remembered = remember >= 0 ? remember : s->is_remembered;
+	s->text_size = has_size ? (int)size : s->text_size;
+	s->is_theme_off = theme >= 0 ? !theme : s->is_theme_off;
 	return NULL;
 }
 
@@ -988,6 +1061,7 @@ static const struct {
 	{ "CHECK", handle_check },	 { "INSTALL", handle_install },	    { "UNINSTALL", handle_uninstall },
 	{ "FIND_UPDATE", handle_find_update }, { "ENROLL_KEY", handle_enroll_key },
 	{ "PACKAGE_INFO", handle_package_info }, { "APPLY_PACKAGE", handle_apply_package },
+	{ "LOADERS", handle_loaders }, { "REINSTALL_LOADERS", handle_reinstall_loaders },
 	{ "DROP_PREVIOUS", handle_drop_previous }, { "PATCHES", handle_patches },	 { "REMOVE_PATCH", handle_remove_patch },
 	{ "ADDONS", handle_addons },	 { "REMOVE_ADDON", handle_remove_addon },
 	{ "BOOT_MENU", handle_boot_menu }, { "SET_BOOT_MENU", handle_set_boot_menu },

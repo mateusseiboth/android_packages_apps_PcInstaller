@@ -93,6 +93,8 @@ fun InstallerApp(viewModel: InstallerViewModel, isLive: Boolean, onReboot: () ->
         hideBootEntry = viewModel::hideBootEntry,
         setBootMenuHidden = viewModel::setBootMenuHidden,
         setBootRemember = viewModel::setBootRemember,
+        setBootTextSize = viewModel::setBootTextSize,
+        setBootTheme = viewModel::setBootTheme,
         setBootEntry = viewModel::setBootEntry,
         addBootCopy = viewModel::addBootCopy,
         removeBootCopy = viewModel::removeBootCopy,
@@ -103,6 +105,9 @@ fun InstallerApp(viewModel: InstallerViewModel, isLive: Boolean, onReboot: () ->
         askDropPrevious = viewModel::askDropPrevious,
         cancelDropPrevious = viewModel::cancelDropPrevious,
         dropPreviousAndApply = { viewModel.dropPreviousAndApply(locale) },
+        askReinstallLoaders = viewModel::askReinstallLoaders,
+        cancelReinstallLoaders = viewModel::cancelReinstallLoaders,
+        reinstallLoaders = viewModel::reinstallLoaders,
     )
     BackHandler(enabled = state.screen in BACKABLE) { viewModel.back() }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {

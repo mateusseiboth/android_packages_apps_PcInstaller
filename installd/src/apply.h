@@ -30,6 +30,8 @@ struct apply_job {
 	const char *current_build;      /* the running system's ro.system.build.date.utc */
 	const char *current_flavor;
 	struct room_report *room;       /* may be NULL; written when run_apply fails with no_room */
+	char *loaders;                  /* may be NULL (16 bytes): how the ESP's loaders went, find_refresh_name(); empty
+	                                 * when the package carried none */
 };
 
 /* pkg is open (signature checked). Errors: not_installed, wrong_flavor, wrong_base, no_room, bad_package,
@@ -45,3 +47,10 @@ int list_patches(const struct apply_job *job, patch_listener each, void *ctx);
 /* Deletes the previous system (system.old.img or system.old/) to make room, and refreshes the boot menus.
  * Errors: not_installed, mount_failed, io, menu_failed. */
 int run_drop_previous(const struct apply_job *job, const char **error);
+
+/* Puts the loaders kept in the install folder (<folder>/boot, from the last package that carried them) on every
+ * ESP with our menu again, then rewrites the menus. job->loaders (16 bytes) gets find_refresh_name(). Errors:
+ * not_installed, mount_failed, no_loaders (no copy kept), io, menu_failed. */
+int run_reinstall_loaders(const struct apply_job *job, const char **error);
+/* is_kept: the install folder holds a complete copy of the loaders; -1 when the install cannot be mounted. */
+int has_kept_loaders(const struct apply_job *job, int *is_kept);

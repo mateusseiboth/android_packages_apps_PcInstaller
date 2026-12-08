@@ -22,6 +22,8 @@ struct menu_settings {
 	int hidden_count;
 	int is_hidden_menu;   /* the menu shows only on Esc or Shift; the timeout still counts */
 	int is_remembered;    /* the last entry started is the default of the next start */
+	int text_size;        /* UEFI menu text in pixels (16, 24, 32 or 40); 0: by the panel's size */
+	int is_theme_off;     /* theme=0: no gfxmenu theme; with the size on auto that is the plain console menu again */
 	struct entry_tweak tweaks[MAX_TWEAKS]; /* renamed entries, extra kernel arguments, copies */
 	int tweak_count;
 	char order[MAX_ORDER][MENU_KEY_MAX]; /* the menu order the person chose; entries not listed follow, as before */
@@ -45,6 +47,14 @@ int count_menu_entries(const char *dir);
 int rebuild_menu(const char *dir, const char *others, const char *default_id, int is_efi);
 /* can_remember 0: the file system under dir is one GRUB cannot write to, so no grubenv and no save_env lines. */
 int rebuild_menu_for(const char *dir, const char *others, const char *default_id, int is_efi, int can_remember);
+/* What a menu directory is written for: the file system under it and the GRUB that starts it. */
+struct menu_target {
+	int is_efi;
+	int can_remember;  /* 0: the file system is one GRUB cannot write to, or the GRUB has no save_env */
+	unsigned caps;     /* GRUB_CAP_* of the GRUB on the ESP (bootfiles.h); ignored for BIOS */
+	int display_size;  /* short side of the panel in pixels, 0 when unknown (display.h) */
+};
+int rebuild_menu_with(const char *dir, const char *others, const char *default_id, const struct menu_target *t);
 /* Whether GRUB can save the last choice on this file system type (see fsprobe.h): ext4 and vfat only. */
 int is_env_fs(const char *fs);
 

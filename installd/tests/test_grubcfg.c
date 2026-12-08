@@ -32,7 +32,7 @@ static void an_install_entry_finds_its_own_folder(void)
 	char e[4096];
 	struct entry_params p = { "lineage", "0123abcd", "Dados", 0 };
 	CHECK(!build_install_entry(e, sizeof e, &p));
-	CHECK(strstr(e, "menuentry \"LineageOS (Dados)\" --id lineage-0123abcd {\n") == e);
+	CHECK(strstr(e, "menuentry \"LineageOS (Dados)\" --class lineage --id lineage-0123abcd {\n") == e);
 	CHECK(count(e, "search --no-floppy --set=root --file /lineage/install-0123abcd.id\n") == 4);
 	CHECK(count(e, "linux /lineage/kernel ") == 4);
 	CHECK(count(e, "initrd /lineage/initrd.img") == 4);
@@ -66,7 +66,7 @@ static void other_systems_boot_through_their_own_loaders(void)
 	char e[1024];
 	struct other_system windows = { "Windows Boot Manager", "1234-abcd", "/EFI/Microsoft/Boot/bootmgfw.efi", OTHER_EFI };
 	CHECK(!build_other_entry(e, sizeof e, &windows));
-	CHECK_STR(e, "menuentry \"Windows Boot Manager\" {\n"
+	CHECK_STR(e, "menuentry \"Windows Boot Manager\" --class windows {\n"
 		     "    search --no-floppy --set=root --fs-uuid 1234-abcd\n"
 		     "    chainloader /EFI/Microsoft/Boot/bootmgfw.efi\n}\n\n");
 	struct other_system bios = { "Windows (sda1)", "0102030405060708", "", OTHER_BOOT_SECTOR };

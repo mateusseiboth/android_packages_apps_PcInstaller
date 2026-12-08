@@ -11,7 +11,9 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include "bootfiles.h"
 #include "bootmenu.h"
+#include "display.h"
 #include "efifiles.h"
 #include "grubcfg.h"
 #include "util.h"
@@ -299,6 +301,22 @@ int rebuild_menu(const char *dir, const char *others, const char *default_id, in
 
 int rebuild_menu_for(const char *dir, const char *others, const char *default_id, int is_efi, int can_remember)
 {
+	struct menu_target t = { is_efi, can_remember, 0, 0 };
+	return rebuild_menu_with(dir, others, default_id, &t);
+}
+
+/* Without the theme and with the size left on automatic the menu stays on the firmware's console, as it was before
+ * the theme; a size the person chose still gets its font. */
+static int pick_menu_text_size(const struct menu_settings *s, const struct menu_target *t)
+{
+	if (s->is_theme_off && !s->text_size)
+		return 0;
+	return pick_text_size(s->text_size, t->display_size, t->caps);
+}
+
+int rebuild_menu_with(const char *dir, const char *others, const char *default_id, const struct menu_target *t)
+{
+	int is_efi = t->is_efi, can_remember = t->can_remember;
 	char ids[MAX_ENTRIES][64], default_key[MENU_KEY_MAX + 64];
 	struct menu_settings *settings = malloc(sizeof *settings);
 	char *texts = malloc((size_t)MAX_ENTRIES * ENTRY_MAX * 2), *copies = malloc(COPIES_MAX);
@@ -308,6 +326,7 @@ int rebuild_menu_for(const char *dir, const char *others, const char *default_id
 	int count = 0, total = 0, failed = !settings || !texts || !copies || !extra;
 	if (!failed) {
 		read_menu_settings(dir, settings);
+		settings->is_remembered = settings->is_remembered && can_remember;
 		count = keep_visible(ids, list_entry_ids(dir, ids, MAX_ENTRIES), settings);
 	}
 	char *tweaked = texts ? texts + (size_t)MAX_ENTRIES * ENTRY_MAX : NULL;
@@ -323,7 +342,9 @@ int rebuild_menu_for(const char *dir, const char *others, const char *default_id
 		total += split_blocks(extra, blocks + total, MAX_BLOCKS - total);
 		sort_blocks(blocks, total, settings);
 		struct menu_choice choice = { default_key, settings->timeout, settings->is_hidden_menu,
-					      settings->is_remembered, can_remember ? find_menu_dir(is_efi) : NULL };
+					      settings->is_remembered, can_remember ? find_menu_dir(is_efi) : NULL,
+					      is_efi ? pick_menu_text_size(settings, t) : 0,
+					      is_efi && !settings->is_theme_off && (t->caps & GRUB_CAP_THEME) };
 		failed = save_menu(dir, (const char *const *)blocks, total, "", &choice, is_efi) ||
 			 keep_grubenv(dir, settings->is_remembered && can_remember);
 	}
@@ -402,9 +423,18 @@ static void read_hidden(struct menu_settings *s, const char *value)
 
 static void read_menu_style(struct menu_settings *s, const char *value) { s->is_hidden_menu = !strcmp(value, "hidden"); }
 
-/* Remembering the last choice is off for now (#200): the GRUB already on the ESP of older installs has no
- * loadenv, and updates don't replace it, so a save_env line stopped every boot. A saved remember=1 is ignored. */
-static void read_remember(struct menu_settings *s, const char *value) { (void)value; s->is_remembered = 0; }
+/* Remembering needs a GRUB with save_env: the one on the ESP of older installs has none (#200). The setting is kept
+ * as the person made it; what reaches grub.cfg also depends on what that GRUB can do (find_remember_support). */
+static void read_remember(struct menu_settings *s, const char *value) { s->is_remembered = !strcmp(value, "1"); }
+
+static void read_text_size(struct menu_settings *s, const char *value)
+{
+	s->text_size = 0;
+	for (int i = 0; i < GRUB_FONT_COUNT; i++)
+		s->text_size = atoi(value) == GRUB_FONT_SIZES[i] ? GRUB_FONT_SIZES[i] : s->text_size;
+}
+
+static void read_theme(struct menu_settings *s, const char *value) { s->is_theme_off = !strcmp(value, "0"); }
 
 /* ---- the entries the person changed ---------------------------------------------------- */
 
@@ -555,7 +585,8 @@ static const struct {
 	{ "order", read_order },
 	{ "timeout", read_timeout },   { "default", read_default }, { "hidden", read_hidden },
 	{ "menu", read_menu_style },   { "remember", read_remember }, { "title", read_title },
-	{ "params", read_params },     { "copy", read_copy },
+	{ "params", read_params },     { "copy", read_copy },     { "text_size", read_text_size },
+	{ "theme", read_theme },
 };
 
 static void read_setting(struct menu_settings *s, char *line)
@@ -623,6 +654,10 @@ int save_menu_settings(const char *dir, const struct menu_settings *s)
 		append_text(text, cap, &used, "hidden=%s\n", s->hidden[i]);
 	append_text(text, cap, &used, "menu=%s\nremember=%d\n", s->is_hidden_menu ? "hidden" : "shown",
 		    s->is_remembered != 0);
+	if (s->text_size)
+		append_text(text, cap, &used, "text_size=%d\n", s->text_size);
+	if (s->is_theme_off)
+		append_text(text, cap, &used, "theme=0\n");
 	for (int i = 0; i < s->tweak_count; i++)
 		save_tweak_lines(text, cap, &used, &s->tweaks[i]);
 	for (int i = 0; i < s->order_count; i++)

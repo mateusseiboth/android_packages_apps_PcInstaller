@@ -17,13 +17,14 @@ struct doc {
 static const struct {
 	const char *role;
 	int is_image;
-} ROLES[] = { { "kernel", 0 }, { "initrd", 0 }, { "system", 1 }, { "overlay", 1 } };
+} ROLES[] = { { "kernel", 0 }, { "initrd", 0 }, { "system", 1 }, { "overlay", 1 }, { "bootloader", 0 } };
 
 #define ROLE_COUNT (sizeof ROLES / sizeof *ROLES)
 #define KERNEL (1u << 0)
 #define INITRD (1u << 1)
 #define SYSTEM (1u << 2)
 #define OVERLAY (1u << 3)
+#define BOOTLOADER (1u << 4)
 
 static int find_role(const char *role)
 {
@@ -57,14 +58,16 @@ int is_valid_patch_name(const char *name)
 
 static int is_valid_patch(const struct manifest *m) { return is_valid_patch_name(m->name) && m->count > 0; }
 
-/* An update is exactly a kernel, an initrd and a system; a patch any of an overlay, a kernel and an initrd. */
+/* An update is a kernel, an initrd and a system (and may carry the bootloader); a patch any of an overlay, a
+ * kernel, an initrd and the bootloader. Installers up to 20261208-0310 know no "bootloader" role and refuse such a
+ * package as damaged. */
 static const struct {
 	const char *type;
 	unsigned required, allowed;
 	int (*is_valid)(const struct manifest *);
 } TYPES[] = {
-	{ "update", KERNEL | INITRD | SYSTEM, KERNEL | INITRD | SYSTEM, is_valid_update },
-	{ "patch", 0, OVERLAY | KERNEL | INITRD, is_valid_patch },
+	{ "update", KERNEL | INITRD | SYSTEM, KERNEL | INITRD | SYSTEM | BOOTLOADER, is_valid_update },
+	{ "patch", 0, OVERLAY | KERNEL | INITRD | BOOTLOADER, is_valid_patch },
 };
 
 /* ---- fields --------------------------------------------------------------------------- */

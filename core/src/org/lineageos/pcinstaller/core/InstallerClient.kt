@@ -46,6 +46,13 @@ class InstallerClient(private val transport: Transport) {
     fun applyPackage(file: FileDescriptor, locale: String, onProgress: (InstallStep, Int) -> Unit): DaemonResult<Unit> =
         request("APPLY_PACKAGE", "locale" to locale, file = file, onLine = { m -> m.reportProgress(onProgress) }) { }
 
+    /** Whether an update left a copy of the startup menu's loaders to reinstall. */
+    fun loadersKept(): DaemonResult<Boolean> = request("LOADERS") { lines -> lines.single("OK").flag("loaders_kept") }
+
+    /** Puts the kept loaders on the disk again and rewrites the startup menu. */
+    fun reinstallLoaders(): DaemonResult<LoadersResult> =
+        request("REINSTALL_LOADERS") { lines -> LoadersResult.fromWire(lines.single("OK")["loaders"]) }
+
     /** Deletes the previous system to make room for an update. */
     fun dropPrevious(): DaemonResult<Unit> = request("DROP_PREVIOUS") { }
 
@@ -73,6 +80,12 @@ class InstallerClient(private val transport: Transport) {
 
     fun setBootRemember(remember: Boolean): DaemonResult<Unit> =
         request("SET_BOOT_MENU", "remember" to FLAGS.getValue(remember)) { }
+
+    /** size 0: by the screen's size, else 16, 24, 32 or 40 pixels. */
+    fun setBootTextSize(size: Int): DaemonResult<Unit> = request("SET_BOOT_MENU", "text_size" to size) { }
+
+    fun setBootTheme(themed: Boolean): DaemonResult<Unit> =
+        request("SET_BOOT_MENU", "theme" to FLAGS.getValue(themed)) { }
 
     /** Sets the title and the extra kernel arguments of an entry; an empty text clears it. */
     fun setBootEntry(key: String, name: String, params: String): DaemonResult<Unit> =
@@ -196,7 +209,8 @@ private fun List<Message>.toBootMenu(): BootMenu {
     return BootMenu(
         menu.long("menus").toInt(), menu.long("timeout").toInt(), filter { it.word == "ENTRY" }.map { it.toBootEntry() },
         isMenuHidden = menu.flag("hide_menu"), isLastChoiceRemembered = menu.flag("remember"),
-        canRememberChoice = menu.flag("remember_ok"),
+        canRememberChoice = menu.flag("remember_ok"), textSize = menu.long("text_size").toInt(),
+        canSizeText = menu.flag("text_size_ok"), isThemed = menu.flag("theme"), canTheme = menu.flag("theme_ok"),
     )
 }
 

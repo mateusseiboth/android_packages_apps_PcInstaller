@@ -6,12 +6,12 @@
 #include <stddef.h>
 
 #define MANIFEST_FORMAT 1
-#define MANIFEST_MAX_FILES 3
+#define MANIFEST_MAX_FILES 4
 #define SHA256_HEX 65
 
 struct manifest_file {
 	char name[101];  /* member name in the tar */
-	char role[16];   /* kernel, initrd, system, overlay */
+	char role[16];   /* kernel, initrd, system, overlay, bootloader */
 	unsigned long long size;
 	char sha256[SHA256_HEX];
 	int is_image;    /* zstd of an image: image_size/image_sha256 describe it decompressed */

@@ -13,6 +13,7 @@
 #include <sys/statvfs.h>
 #include <unistd.h>
 
+#include "bootfiles.h"
 #include "bootmenu.h"
 #include "layout.h"
 #include "plan.h"
@@ -24,6 +25,7 @@
 #define BOOT_WEIGHT (8ULL << 20)
 #define MAX_PATCHES 32
 #define PATCH_JSON_EXTRA 128
+#define BOOT_BUNDLE_TMP "boot-bundle.tmp"
 /* What Android parsed from each app's manifest. A patch keeps the build's fingerprint, so Android would go on
  * with the manifest (and the resource numbers in it) of the app that was there before. Made again on boot. */
 #define PACKAGE_CACHE "/data/system/package_cache"
@@ -42,6 +44,8 @@ struct apply_run {
 	int is_unzstd_open;
 	const char *sink_error;
 	int is_menu_changed;  /* kernel, initrd or system changed: the GRUB entry follows */
+	int is_loaders_carried; /* the package has a bootloader member: the ESP gets it after the commit */
+	int is_loaders_reinstalled; /* the loaders kept in the install folder go to the ESP again */
 	const char *step, *reported_step;
 	unsigned long long total, done;
 	int percent;
@@ -123,14 +127,49 @@ static void close_folder(struct apply_run *r)
 	r->target_mounted = 0;
 }
 
+/* Every ESP with our menu gets the bundle in dir; the result goes to the job. The update stands whatever happens
+ * here: the loaders already there still start it, and the result tells the app. */
+static void apply_loaders_from(struct apply_run *r, const struct machine_scan *scan, const char *dir, int is_dir_valid)
+{
+	enum boot_refresh result = BOOT_REFRESH_FAILED;
+	if (!is_dir_valid || apply_bootloader(r->job->env, r->job->ops, scan, dir, &result))
+		result = BOOT_REFRESH_FAILED;
+	if (r->job->loaders)
+		snprintf(r->job->loaders, 16, "%s", find_refresh_name(result));
+}
+
+/* The package's bundle: extracted, kept in the install folder (only the latest copy), then applied. */
+static void refresh_loaders(struct apply_run *r, const struct machine_scan *scan)
+{
+	char bundle[PATH_MAX];
+	int fd = open(in_folder(r, BOOT_BUNDLE_TMP), O_RDONLY | O_CLOEXEC);
+	snprintf(bundle, sizeof bundle, "%s/bootloader", r->job->env->work);
+	remove_tree(bundle);
+	int is_extracted = fd >= 0 && !extract_boot_bundle(fd, bundle);
+	if (is_extracted)
+		keep_boot_bundle(bundle, in_folder(r, BOOT_KEPT_DIR));
+	apply_loaders_from(r, scan, bundle, is_extracted);
+	if (fd >= 0)
+		close(fd);
+	remove_tree(bundle);
+	remove_tree(in_folder(r, BOOT_BUNDLE_TMP));
+}
+
+/* The copy kept from an earlier package, applied again. */
+static void reinstall_loaders(struct apply_run *r, const struct machine_scan *scan)
+{
+	apply_loaders_from(r, scan, in_folder(r, BOOT_KEPT_DIR), 1);
+}
+
 /* The entry of this install in every GRUB menu, with the previous system's kernel when kept. */
 static const char *save_entry(struct apply_run *r)
 {
 	const struct apply_job *job = r->job;
 	const char *id = *r->state.id ? r->state.id : job->id;
 	char grub[PATH_MAX];
-	struct machine_scan *scan = r->is_menu_changed ? malloc(sizeof *scan) : NULL;
-	if (!r->is_menu_changed)
+	int is_needed = r->is_menu_changed || r->is_loaders_carried;
+	struct machine_scan *scan = is_needed ? malloc(sizeof *scan) : NULL;
+	if (!is_needed)
 		return NULL;
 	if (!scan || !*id) {
 		free(scan);
@@ -141,6 +180,11 @@ static const char *save_entry(struct apply_run *r)
 	snprintf(grub, sizeof grub, "%s/%s", r->target, find_menu_dir(0));
 	if (is_dir(grub))
 		add_menu_place(scan, job->target, 0);
+	/* Before the menus: they read what the GRUB on the ESP can do (remembering, font sizes). */
+	if (r->is_loaders_carried)
+		refresh_loaders(r, scan);
+	if (r->is_loaders_reinstalled)
+		reinstall_loaders(r, scan);
 	int failed = apply_install_entry(job->env, job->ops, scan, job->target, job->folder, r->folder, id);
 	free(scan);
 	return failed ? "menu_failed" : NULL;
@@ -257,6 +301,11 @@ static void build_system_tmp(const struct apply_run *r, char *out, size_t cap)
 	snprintf(out, cap, "%s", in_folder(r, SYSTEM_NEW_IMAGE ".tmp"));
 }
 
+static void build_bootloader_tmp(const struct apply_run *r, char *out, size_t cap)
+{
+	snprintf(out, cap, "%s", in_folder(r, BOOT_BUNDLE_TMP));
+}
+
 static void build_overlay_tmp(const struct apply_run *r, char *out, size_t cap)
 {
 	snprintf(out, cap, "%s", in_patches(r, r->m->name, ".img.tmp"));
@@ -271,6 +320,7 @@ static const struct {
 	{ "initrd", "kernel", build_initrd_tmp },
 	{ "system", "system", build_system_tmp },
 	{ "overlay", "system", build_overlay_tmp },
+	{ "bootloader", "system", build_bootloader_tmp },
 };
 
 #define WRITER_COUNT (sizeof WRITERS / sizeof *WRITERS)
@@ -395,7 +445,9 @@ static int save_locale(struct apply_run *r)
 	return *r->job->locale ? save_text_file(in_folder(r, UPDATE_LOCALE), r->job->locale) : 0;
 }
 
-/* The patches were made for the build this update replaces. */
+/* The patches were made for the build this update replaces. A kernel or initrd a patch replaced is the patch's:
+ * its modules came in the patch's overlay, which the update removes, so the previous system (no patches) must not
+ * start with it. kernel.old already holds the one from before the patches; it stays, as in swap_in_patch_file. */
 static const char *commit_update(struct apply_run *r)
 {
 	int (*const stage)(struct apply_run *) = r->state.is_image ? stage_system_image : stage_system_folder;
@@ -403,8 +455,10 @@ static const char *commit_update(struct apply_run *r)
 	if (stage(r))
 		return find_io_error();
 	r->is_menu_changed = 1;
-	return save_locale(r) || remove_patches(r->folder) || swap_in_file(r->folder, KERNEL_FILE, KERNEL_OLD) ||
-			       swap_in_file(r->folder, INITRD_FILE, INITRD_OLD)
+	struct replaced patched = find_replaced(r);
+	return save_locale(r) || remove_patches(r->folder) ||
+			       swap_in_file(r->folder, KERNEL_FILE, patched.kernel ? NULL : KERNEL_OLD) ||
+			       swap_in_file(r->folder, INITRD_FILE, patched.initrd ? NULL : INITRD_OLD)
 		       ? find_io_error()
 		       : NULL;
 }
@@ -591,6 +645,9 @@ int run_apply(const struct apply_job *job, struct package *pkg, install_progress
 		return -1;
 	r->pkg = pkg;
 	r->m = &pkg->manifest;
+	r->is_loaders_carried = find_manifest_file(r->m, "bootloader") != NULL;
+	if (job->loaders)
+		job->loaders[0] = 0;
 	r->step = "prepare";
 	r->total = measure_stream(r->m) + BOOT_WEIGHT;
 	report(r);
@@ -622,6 +679,35 @@ int run_drop_previous(const struct apply_job *job, const char **error)
 	checkpoint_fs(r->folder);
 	end_run(r);
 	return *error ? -1 : 0;
+}
+
+int run_reinstall_loaders(const struct apply_job *job, const char **error)
+{
+	struct apply_run *r = start_run(job, on_no_progress, NULL);
+	*error = r ? NULL : "io";
+	if (!r)
+		return -1;
+	*error = open_folder(r);
+	if (!*error && !is_boot_bundle_kept(in_folder(r, BOOT_KEPT_DIR)))
+		*error = "no_loaders";
+	if (job->loaders)
+		job->loaders[0] = 0;
+	r->is_menu_changed = r->is_loaders_reinstalled = !*error;
+	*error = *error ? *error : save_entry(r);
+	sync();
+	checkpoint_fs(r->folder);
+	end_run(r);
+	return *error ? -1 : 0;
+}
+
+int has_kept_loaders(const struct apply_job *job, int *is_kept)
+{
+	struct apply_run *r = start_run(job, on_no_progress, NULL);
+	const char *error = r ? open_folder(r) : "io";
+	*is_kept = !error && is_boot_bundle_kept(in_folder(r, BOOT_KEPT_DIR));
+	if (r)
+		end_run(r);
+	return error ? -1 : 0;
 }
 
 int run_remove_patch(const struct apply_job *job, const char *name, const char **error)

@@ -162,7 +162,7 @@ static void installs_images_and_the_boot_entry(void)
 	CHECK_STR(read_file("mnt-sda1/EFI/LineageOS/ENROLL_THIS_KEY_IN_MOKMANAGER.der"), "DER");
 	read_rel("mnt-sda1/EFI/LineageOS/grub.cfg", text, sizeof text);
 	CHECK(strstr(text, "--file /lineage/install-0011223344556677.id") != NULL);
-	CHECK(strstr(text, "menuentry \"LineageOS (sda3)\" --id lineage-0011223344556677") != NULL);
+	CHECK(strstr(text, "menuentry \"LineageOS (sda3)\" --class lineage --id lineage-0011223344556677") != NULL);
 	CHECK(!strstr(text, "pc.previous=1"));
 	CHECK(exists("mnt-sda1/EFI/LineageOS/entries/0011223344556677.cfg"));
 	/* shim looks for GRUB and MokManager next to itself */
