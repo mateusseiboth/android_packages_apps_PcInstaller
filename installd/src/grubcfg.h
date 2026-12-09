@@ -18,6 +18,22 @@ struct entry_params {
 #define PREVIOUS_KERNEL 2 /* kernel.old: the previous system starts with its own kernel */
 #define PREVIOUS_INITRD 4 /* initrd.old.img */
 
+/*
+ * The start check, like ChromeOS's slot tries: after an update GRUB counts the starts of the new system in grubenv
+ * (lineage_<id>_tries) and Android ends the count once a start completes (pc-installd --boot-done, run by init on
+ * sys.boot_completed). Two starts that never completed make the menu start the previous system by itself. Only menus
+ * whose GRUB can write grubenv count (menu_target.can_remember); elsewhere nothing changes.
+ *   unset   nothing to check (no update since the last good start)
+ *   0       armed by an update; the next start of the install's entry makes it 1, the one after 2
+ *   2       the previous system starts by default, with a message; picking the install's entry tries it again
+ *   keep    the person chose to keep the previous system (no message)
+ * The install's entry passes the count as androidboot.pc.tries, the previous system's as androidboot.pc.fallback.
+ */
+#define TRIES_ARMED "0"
+#define TRIES_FAILED "2"
+#define TRIES_KEEP "keep"
+#define PREVIOUS_KEY_SUFFIX "-previous" /* lineage-<id>-previous, in the submenu lineage-<id>-more */
+
 enum other_kind {
 	OTHER_EFI,         /* chainload an EFI loader on an ESP */
 	OTHER_BOOT_SECTOR, /* BIOS: chainload a partition's boot sector (Windows) */
@@ -62,19 +78,29 @@ struct menu_choice {
 	int timeout;             /* seconds */
 	int is_hidden;           /* timeout_style=hidden: the menu shows only on Esc or Shift */
 	int is_remembered;       /* the entry started last is the default of the next start */
-	const char *menu_dir;    /* where the menu keeps grubenv (EFI/LineageOS or pc-grub); NULL: not remembered */
+	const char *menu_dir;    /* where the menu keeps grubenv (EFI/LineageOS or pc-grub); NULL: GRUB cannot write it */
 	int font_px;             /* UEFI: text drawn by gfxterm with the font of this size built into GRUB; 0: console */
 	int has_theme;           /* with the font: the theme built into GRUB for that size draws the menu */
+	const char *const *checked_ids; /* installs whose starts are counted (TWEAK_TRIES), with menu_dir */
+	int checked_count;
+	int has_sleep;           /* the GRUB has sleep: the start check's message stays a few seconds */
 };
 
 /* Titles and kernel arguments the person types go into grub.cfg: printable only, nothing GRUB would parse. */
 int is_valid_entry_title(const char *text);
 int is_valid_entry_params(const char *text);
-/* The first entry block of text with the tweak applied (title, arguments after the kernel path), and with
- * remember the lines that save its id as the next default. as_key replaces its id (a copy); keep_rest copies what
- * follows the first block (a submenu) as it is, else it is left out. Each returns 0, or -1 when cap is too small. */
+#define TWEAK_REMEMBER 1u /* lines that save the entry's id as the next default */
+#define TWEAK_TRIES 2u    /* an install's own entry (not a copy): the start check's count (TRIES_*) */
+
+/* The first entry block of text with the tweak applied (title, arguments after the kernel path), and the lines
+ * of TWEAK_* in lines. as_key replaces its id (a copy); keep_rest copies what follows the first block (a submenu)
+ * as it is, else it is left out. Each returns 0, or -1 when cap is too small. */
 int build_tweaked_entry(char *out, size_t cap, const char *text, const struct entry_tweak *t, const char *as_key,
-			int is_remembered, int keep_rest);
+			unsigned lines, int keep_rest);
+/* lineage_<id>_tries: the grubenv variable of the start check. */
+void build_tries_name(char *out, size_t cap, const char *id);
+/* An install's entry block that offers the previous system with its own id (entries written since the start check). */
+int has_previous_entry(const char *text, const char *id);
 
 void build_install_key(char *out, size_t cap, const char *id);
 void build_other_key(char *out, size_t cap, const struct other_system *o);

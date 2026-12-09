@@ -103,6 +103,9 @@ class InstallerClient(private val transport: Transport) {
     fun hideBootEntry(key: String, hidden: Boolean): DaemonResult<Unit> =
         request("HIDE_BOOT_ENTRY", "key" to key, "hidden" to FLAGS.getValue(hidden)) { }
 
+    /** After the previous system started in place of an update: try the update again or keep this system. */
+    fun setStartChoice(choice: StartChoice): DaemonResult<Unit> = request("SET_BOOT_TRIES", "state" to choice.wire) { }
+
     /** Deletes the install's folder, or only its menu entry when the folder is gone. */
     fun removeInstall(id: String, onProgress: (InstallStep, Int) -> Unit): DaemonResult<Unit> =
         request("REMOVE_INSTALL", "id" to id, onLine = { m -> m.reportProgress(onProgress) }) { }

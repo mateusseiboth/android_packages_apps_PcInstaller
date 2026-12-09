@@ -11,6 +11,7 @@
 #include "display.h"
 #include "efifiles.h"
 #include "grubcfg.h"
+#include "grubenv.h"
 #include "layout.h"
 #include "menus.h"
 #include "plan.h"
@@ -135,7 +136,7 @@ static void build_tweaked_other(char *out, size_t cap, const struct other_system
 	static const struct entry_tweak none;
 	out[0] = 0;
 	if (build_keyed_other_entry(plain, sizeof plain, o, key) ||
-	    build_tweaked_entry(out, cap, plain, t ? t : &none, NULL, settings->is_remembered, 1))
+	    build_tweaked_entry(out, cap, plain, t ? t : &none, NULL, settings->is_remembered ? TWEAK_REMEMBER : 0, 1))
 		out[0] = 0;
 }
 
@@ -238,6 +239,28 @@ int apply_install_entry(const struct sys_env *env, const struct sys_ops *ops, co
 	return build_install_entry(entry, sizeof entry, &p) || apply_menu_entry(env, ops, s, id, entry) ? -1 : 0;
 }
 
+/* ---- the start check (grubcfg.h) ----------------------------------------------------- */
+
+int apply_install_tries(const struct sys_env *env, const struct sys_ops *ops, const struct machine_scan *s,
+			const char *id, const char *value)
+{
+	char mounted[PATH_MAX], path[PATH_MAX * 2], name[MENU_KEY_MAX + 16];
+	int failed = 0;
+	build_tries_name(name, sizeof name, id);
+	build_mount_dir(mounted, sizeof mounted, env, "tries");
+	for (int i = 0; i < s->place_count; i++) {
+		const struct menu_place *place = &s->places[i];
+		if (mount_part(env, ops, place->part, mounted, 0)) {
+			failed = 1;
+			continue;
+		}
+		snprintf(path, sizeof path, "%s/%s/grubenv", mounted, find_menu_dir(place->is_efi));
+		failed |= is_grubenv(path) && save_grubenv_var(path, name, value);
+		ops->umount(env, mounted);
+	}
+	return failed ? -1 : 0;
+}
+
 /* ---- the loaders ---------------------------------------------------------------------- */
 
 /* What the caller hears of several ESPs: a failure first, then a change, then a refusal. */
@@ -332,9 +355,11 @@ static int rebuild_in(const struct sys_env *env, const struct menu_place *place,
 	const struct menu_target t = find_target(env, place, dir);
 	(void)id;
 	(void)entry;
-	/* A new default or a new set of entries starts from the settings again, not from the last choice. */
+	/* A new default or a new set of entries starts from the settings again, not from the last choice; the start
+	 * check's counts stay. A grubenv that is not whole is made again by the rebuild. */
 	snprintf(grubenv, sizeof grubenv, "%s/grubenv", dir);
-	unlink(grubenv);
+	if (save_grubenv_var(grubenv, "saved_entry", NULL))
+		unlink(grubenv);
 	return rebuild_menu_with(dir, others, NULL, &t);
 }
 

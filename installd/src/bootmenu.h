@@ -55,6 +55,11 @@ int apply_install_entry(const struct sys_env *env, const struct sys_ops *ops, co
 			const struct partition *place, const char *folder, const char *dir, const char *id);
 int apply_menu_entry(const struct sys_env *env, const struct sys_ops *ops, const struct machine_scan *s,
 		     const char *id, const char *entry);
+/* The start check (grubcfg.h): sets lineage_<id>_tries to value (NULL removes it) in the grubenv of every menu of the
+ * scan that keeps one; a menu without grubenv is left as it is. TRIES_ARMED after an update, NULL after a start that
+ * completed, TRIES_KEEP when the person keeps the previous system. -1 when a menu could not be mounted or written. */
+int apply_install_tries(const struct sys_env *env, const struct sys_ops *ops, const struct machine_scan *s,
+			const char *id, const char *value);
 /* A menu left without installs is removed, with the GRUB we put next to it. */
 int drop_menu_entry(const struct sys_env *env, const struct sys_ops *ops, const struct machine_scan *s,
 		    const char *id);

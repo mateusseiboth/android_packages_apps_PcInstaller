@@ -813,7 +813,7 @@ static int can_size_text_in_menus(const struct boot_menu *m)
 	for (int i = 0; i < m->scan.place_count; i++) {
 		const struct menu_place *p = &m->scan.places[i];
 		has_efi |= p->is_efi;
-		if (p->is_efi && !(p->caps & ~(GRUB_CAP_ENV | GRUB_CAP_THEME)))
+		if (p->is_efi && !(p->caps & ~(GRUB_CAP_ENV | GRUB_CAP_THEME | GRUB_CAP_SLEEP)))
 			return 0;
 	}
 	return has_efi;
@@ -1051,6 +1051,40 @@ static const char *handle_remove_install(const struct request *q)
 	return error;
 }
 
+/* ---- the start check (grubcfg.h) ----------------------------------------------------- */
+
+/* The running install's count in every menu that keeps one. */
+static const char *apply_running_tries(struct server *s, const char *value)
+{
+	if (ensure_running(s) || !*s->running.id)
+		return "not_installed";
+	if (!s->count)
+		refresh_partitions(s);
+	struct machine_scan *scan = malloc(sizeof *scan);
+	if (!scan)
+		return "io_error";
+	scan_machine_with(s->env, s->ops, s->parts, s->count, find_partition(s->parts, s->count, s->running.part), scan);
+	int failed = apply_install_tries(s->env, s->ops, scan, s->running.id, value);
+	free(scan);
+	return failed ? "menu_failed" : NULL;
+}
+
+/* done: a start completed (init, pc-installd --boot-done); retry: two more starts of the new system; keep: the
+ * previous system goes on starting, without the message. */
+static const struct {
+	const char *state;
+	const char *value;
+} TRIES_STATES[] = { { "done", NULL }, { "retry", TRIES_ARMED }, { "keep", TRIES_KEEP } };
+
+static const char *handle_set_boot_tries(const struct request *q)
+{
+	const char *state = find_field(q->m, "state");
+	for (size_t i = 0; state && i < sizeof TRIES_STATES / sizeof *TRIES_STATES; i++)
+		if (!strcmp(state, TRIES_STATES[i].state))
+			return apply_running_tries(q->s, TRIES_STATES[i].value);
+	return "bad_request";
+}
+
 /* ---- dispatch ------------------------------------------------------------------------- */
 
 static const struct {
@@ -1068,6 +1102,7 @@ static const struct {
 	{ "HIDE_BOOT_ENTRY", handle_hide_boot_entry },
 	{ "SET_BOOT_ENTRY", handle_set_boot_entry }, { "ADD_BOOT_COPY", handle_add_boot_copy },
 	{ "REMOVE_BOOT_COPY", handle_remove_boot_copy }, { "SET_BOOT_ORDER", handle_set_boot_order }, { "REMOVE_INSTALL", handle_remove_install },
+	{ "SET_BOOT_TRIES", handle_set_boot_tries },
 };
 
 static const char *dispatch(const struct request *q)

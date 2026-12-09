@@ -16,6 +16,7 @@
 #include "display.h"
 #include "efifiles.h"
 #include "grubcfg.h"
+#include "grubenv.h"
 #include "util.h"
 
 #define MAX_ENTRIES 32
@@ -178,9 +179,33 @@ static int save_menu(const char *dir, const char *const *entries, int count, con
 	return failed ? -1 : 0;
 }
 
+static unsigned find_remember_lines(const struct menu_settings *settings)
+{
+	return settings->is_remembered ? TWEAK_REMEMBER : 0;
+}
+
+/* The installs whose starts this menu counts (grubcfg.h, the start check): their entry offers the previous system
+ * and GRUB can write grubenv here. */
+static int find_checked(const char *texts, char ids[][64], int count, int can_remember, const char **out)
+{
+	int n = 0;
+	for (int i = 0; can_remember && i < count; i++)
+		if (has_previous_entry(texts + (size_t)i * ENTRY_MAX, ids[i]))
+			out[n++] = ids[i];
+	return n;
+}
+
+static int is_checked(const char *const *checked, int count, const char *id)
+{
+	for (int i = 0; i < count; i++)
+		if (!strcmp(checked[i], id))
+			return 1;
+	return 0;
+}
+
 /* The install's entries with the person's titles and arguments, and a copy of each entry they added. */
 static int build_tweaked_entries(const char *texts, char ids[][64], int count, const struct menu_settings *settings,
-				 char *out)
+				 const char *const *checked, int checked_count, char *out)
 {
 	char key[MENU_KEY_MAX + 64];
 	int failed = 0;
@@ -189,8 +214,8 @@ static int build_tweaked_entries(const char *texts, char ids[][64], int count, c
 		build_install_key(key, sizeof key, ids[i]);
 		const struct entry_tweak *t = find_entry_tweak(settings, key);
 		static const struct entry_tweak none;
-		failed |= build_tweaked_entry(text, ENTRY_MAX, texts + (size_t)i * ENTRY_MAX, t ? t : &none, NULL,
-					      settings->is_remembered, 1);
+		unsigned lines = find_remember_lines(settings) | (is_checked(checked, checked_count, ids[i]) ? TWEAK_TRIES : 0);
+		failed |= build_tweaked_entry(text, ENTRY_MAX, texts + (size_t)i * ENTRY_MAX, t ? t : &none, NULL, lines, 1);
 	}
 	return failed;
 }
@@ -211,7 +236,7 @@ static int build_copies(const char *dir, const struct menu_settings *settings, c
 		const struct entry_tweak *t = &settings->tweaks[i];
 		if (!*t->base || is_hidden_entry(settings, t->key) || read_copy_base(dir, t, base, ENTRY_MAX))
 			continue;
-		failed = build_tweaked_entry(copy, ENTRY_MAX, base, t, t->key, settings->is_remembered, 0) ||
+		failed = build_tweaked_entry(copy, ENTRY_MAX, base, t, t->key, find_remember_lines(settings), 0) ||
 			 strlen(copy) + 2 >= cap - used;
 		used += failed ? 0 : (size_t)snprintf(out + used, cap - used, "%s\n", copy);
 	}
@@ -272,21 +297,17 @@ static void sort_blocks(char **blocks, int count, const struct menu_settings *se
 		}
 }
 
-/* GRUB's save_env writes into the existing 1024-byte block of grubenv, so the file has to be there, whole. */
-#define GRUBENV_SIZE 1024
-
+/* GRUB's save_env writes into the existing block of grubenv, so the file has to be there, whole (grubenv.h). A whole
+ * one keeps what it holds: the last choice and the start check's counts. */
 static int keep_grubenv(const char *dir, int is_wanted)
 {
 	char path[PATH_MAX], block[GRUBENV_SIZE + 1];
-	struct stat st;
 	snprintf(path, sizeof path, "%s/grubenv", dir);
 	if (!is_wanted)
 		return unlink(path) && errno != ENOENT ? -1 : 0;
-	if (!stat(path, &st) && st.st_size == GRUBENV_SIZE)
+	if (is_grubenv(path))
 		return 0;
-	memset(block, '#', GRUBENV_SIZE);
-	memcpy(block, "# GRUB Environment Block\n", 25);
-	block[GRUBENV_SIZE] = 0;
+	build_grubenv(block);
 	unlink(path);
 	return save_text_file(path, block);
 }
@@ -323,7 +344,8 @@ int rebuild_menu_with(const char *dir, const char *others, const char *default_i
 	size_t extra_cap = COPIES_MAX + strlen(others) + 1;
 	char *extra = malloc(extra_cap);
 	char *blocks[MAX_BLOCKS];
-	int count = 0, total = 0, failed = !settings || !texts || !copies || !extra;
+	const char *checked[MAX_ENTRIES];
+	int count = 0, total = 0, checked_count = 0, failed = !settings || !texts || !copies || !extra;
 	if (!failed) {
 		read_menu_settings(dir, settings);
 		settings->is_remembered = settings->is_remembered && can_remember;
@@ -332,7 +354,9 @@ int rebuild_menu_with(const char *dir, const char *others, const char *default_i
 	char *tweaked = texts ? texts + (size_t)MAX_ENTRIES * ENTRY_MAX : NULL;
 	for (int i = 0; !failed && i < count; i++)
 		failed = read_entry(dir, ids[i], texts + (size_t)i * ENTRY_MAX, ENTRY_MAX);
-	failed = failed || build_tweaked_entries(texts, ids, count, settings, tweaked) ||
+	if (!failed)
+		checked_count = find_checked(texts, ids, count, can_remember, checked);
+	failed = failed || build_tweaked_entries(texts, ids, count, settings, checked, checked_count, tweaked) ||
 		 build_copies(dir, settings, copies, COPIES_MAX);
 	if (!failed) {
 		snprintf(extra, extra_cap, "%s%s", copies, others);
@@ -344,9 +368,10 @@ int rebuild_menu_with(const char *dir, const char *others, const char *default_i
 		struct menu_choice choice = { default_key, settings->timeout, settings->is_hidden_menu,
 					      settings->is_remembered, can_remember ? find_menu_dir(is_efi) : NULL,
 					      is_efi ? pick_menu_text_size(settings, t) : 0,
-					      is_efi && !settings->is_theme_off && (t->caps & GRUB_CAP_THEME) };
+					      is_efi && !settings->is_theme_off && (t->caps & GRUB_CAP_THEME), checked,
+					      checked_count, (t->caps & GRUB_CAP_SLEEP) != 0 };
 		failed = save_menu(dir, (const char *const *)blocks, total, "", &choice, is_efi) ||
-			 keep_grubenv(dir, settings->is_remembered && can_remember);
+			 keep_grubenv(dir, can_remember && (settings->is_remembered || checked_count));
 	}
 	free(settings);
 	free(texts);

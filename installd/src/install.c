@@ -356,11 +356,16 @@ static int save_id_file(struct run *r)
 	return (fd >= 0 && close(fd)) || failed ? -1 : 0;
 }
 
-/* Our entry goes into every GRUB menu on the computer. */
+/* Our entry goes into every GRUB menu on the computer. An update over an installed system keeps the old one as the
+ * previous system: GRUB counts the starts of the new one (the start check, grubcfg.h). */
 static int save_menu_entries(struct run *r)
 {
-	return apply_install_entry(r->job->env, r->job->ops, &r->scan, r->job->target, r->job->req.folder, r->folder,
-				   r->job->id);
+	if (apply_install_entry(r->job->env, r->job->ops, &r->scan, r->job->target, r->job->req.folder, r->folder,
+				r->job->id))
+		return -1;
+	if (r->had_system)
+		apply_install_tries(r->job->env, r->job->ops, &r->scan, r->job->id, TRIES_ARMED);
+	return 0;
 }
 
 /* ---- UEFI: shim and GRUB in EFI/LineageOS on the ESP, and a boot entry ----------------- */

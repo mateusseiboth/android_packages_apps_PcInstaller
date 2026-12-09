@@ -277,6 +277,8 @@ void build_theme_path(char *out, unsigned long cap, int px) { snprintf(out, cap,
 
 /* A file of the theme that every size shares: when it is in the memdisk, the themes are. */
 #define THEME_MARK "theme/icons/lineage.png"
+/* The argument name of sleep's help, only in the sleep module. */
+#define SLEEP_MARK "NUMBER_OF_SECONDS"
 
 static unsigned read_binary_caps(const char *path)
 {
@@ -292,6 +294,7 @@ static unsigned read_binary_caps(const char *path)
 		caps |= memmem(d, n, name, strlen(name)) ? GRUB_CAP_FONT_BASE << i : 0;
 	}
 	caps |= memmem(d, n, THEME_MARK, sizeof THEME_MARK - 1) ? GRUB_CAP_THEME : 0;
+	caps |= memmem(d, n, SLEEP_MARK, sizeof SLEEP_MARK - 1) ? GRUB_CAP_SLEEP : 0;
 	free(d);
 	return caps;
 }

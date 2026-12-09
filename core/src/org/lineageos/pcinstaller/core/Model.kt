@@ -272,6 +272,28 @@ enum class LoadersResult(val wire: String) {
     }
 }
 
+/**
+ * The start check (pc-installd's grubcfg.h): after an update GRUB counts the starts of the new system, and after two
+ * that never completed it starts the previous system by itself, passing the count as androidboot.pc.fallback. What
+ * the person picks then (SET_BOOT_TRIES).
+ */
+enum class StartChoice(val wire: String) {
+    /** The new system gets two more starts, from the next restart. */
+    RETRY("retry"),
+
+    /** The previous system goes on starting, without the message. */
+    KEEP("keep");
+
+    companion object {
+        /** androidboot.pc.fallback of a previous system GRUB started because the new one did not finish twice. */
+        private const val FAILED_STARTS = "2"
+
+        fun isFallback(fallback: String?): Boolean = fallback == FAILED_STARTS
+
+        fun fromWire(wire: String?): StartChoice? = entries.firstOrNull { it.wire == wire }
+    }
+}
+
 /** An update that did not fit: the partition that holds the install folder, in bytes. */
 data class RoomShortage(val disk: String, val free: Long, val need: Long, val previousSystemBytes: Long) {
     val missing: Long get() = (need - free).coerceAtLeast(0)

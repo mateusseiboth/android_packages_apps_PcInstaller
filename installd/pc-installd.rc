@@ -6,3 +6,18 @@ service pc_installd /system_ext/bin/pc-installd
     socket pc_installd stream 0666 root system
     disabled
     oneshot
+
+# The start check (src/grubcfg.h): after an update GRUB counts the starts of the new system and passes the count
+# as androidboot.pc.tries. A start that reaches boot_completed ends the count, so GRUB does not fall back to the
+# previous system. Only counted starts run it: other boots touch no disk.
+service pc_boot_done /system_ext/bin/pc-installd --boot-done
+    user root
+    group root system
+    disabled
+    oneshot
+
+on property:sys.boot_completed=1 && property:ro.boot.pc.tries=1
+    start pc_boot_done
+
+on property:sys.boot_completed=1 && property:ro.boot.pc.tries=2
+    start pc_boot_done

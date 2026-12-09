@@ -46,6 +46,7 @@ struct apply_run {
 	int is_menu_changed;  /* kernel, initrd or system changed: the GRUB entry follows */
 	int is_loaders_carried; /* the package has a bootloader member: the ESP gets it after the commit */
 	int is_loaders_reinstalled; /* the loaders kept in the install folder go to the ESP again */
+	int is_update_staged; /* GRUB counts the starts of the new system (the start check, grubcfg.h) */
 	const char *step, *reported_step;
 	unsigned long long total, done;
 	int percent;
@@ -186,6 +187,9 @@ static const char *save_entry(struct apply_run *r)
 	if (r->is_loaders_reinstalled)
 		reinstall_loaders(r, scan);
 	int failed = apply_install_entry(job->env, job->ops, scan, job->target, job->folder, r->folder, id);
+	/* Without the count the update still starts; only the fallback to the previous system is missing. */
+	if (!failed && r->is_update_staged)
+		apply_install_tries(job->env, job->ops, scan, id, TRIES_ARMED);
 	free(scan);
 	return failed ? "menu_failed" : NULL;
 }
@@ -454,7 +458,7 @@ static const char *commit_update(struct apply_run *r)
 	enter_step(r, "system");
 	if (stage(r))
 		return find_io_error();
-	r->is_menu_changed = 1;
+	r->is_menu_changed = r->is_update_staged = 1;
 	struct replaced patched = find_replaced(r);
 	return save_locale(r) || remove_patches(r->folder) ||
 			       swap_in_file(r->folder, KERNEL_FILE, patched.kernel ? NULL : KERNEL_OLD) ||

@@ -283,4 +283,12 @@
     <string name="loaders_bad">O menu de inicialização guardado está danificado. Instale a próxima atualização para obtê-lo de novo.</string>
     <string name="loaders_failed">Não foi possível reinstalar o menu de inicialização. Ele continua como estava. Tente de novo.</string>
     <string name="error_no_loaders">Ainda não há um menu de inicialização guardado. Instale a próxima atualização primeiro.</string>
+
+    <!-- The previous system started in place of an update (StartCheck). -->
+    <string name="start_check_channel">Inicialização</string>
+    <string name="start_check_title">A atualização não iniciou</string>
+    <string name="start_check_body">O sistema anterior foi iniciado. Você pode reiniciar e tentar a atualização de novo, ou manter este sistema.</string>
+    <string name="start_check_retry">Reiniciar e tentar de novo</string>
+    <string name="start_check_keep">Manter este sistema</string>
+    <string name="start_check_failed">Não foi possível salvar a escolha. Tente de novo.</string>
 </resources>

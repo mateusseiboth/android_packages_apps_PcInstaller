@@ -131,13 +131,31 @@ core.img                         in the GPT BIOS boot partition, else the free s
 Every menu directory (EFI/LineageOS, pc-grub)
     entries/<id>.cfg             one per install: its entry plus a submenu with safe graphics (nomodeset), NVIDIA
                                  (nouveau.modeset=0, for laptops with an NVIDIA card: not supported yet)
-                                 , the previous system (pc.previous=1, with kernel.old/initrd.old.img when kept)
+                                 , the previous system (pc.previous=1, with kernel.old/initrd.old.img when kept;
+                                 --id lineage-<id>-previous, for the start check)
                                  and adb over the network (androidboot.pc.adb=1: a root shell from the PC itself
                                  through adb connect 127.0.0.1:5555)
     grub.cfg                     rebuilt from all entries + the other systems found + (UEFI) firmware settings
     boot-menu.conf               the startup menu page's choices (timeout=, default=<id>, hidden=<id>, menu=, remember= (kept in a 1024-byte `grubenv` next to grub.cfg, created by pc-installd on ext4/vfat only; the entries call `save_env` only when that file exists), title=, params=, copy= and order= lines),
                                  written into every menu directory; a new menu directory gets a copy
+    grubenv                      also the start check's counts, lineage_<id>_tries (kept while the file is whole)
 ```
+
+**The start check** (like ChromeOS's slot tries; `grubcfg.h`). An update (`APPLY_PACKAGE` of an update, or an install
+over an installed system) sets `lineage_<id>_tries=0` in the `grubenv` of every menu that keeps one. Only menus whose
+GRUB can write `grubenv` count (ext4/vfat, and on UEFI a GRUB with `save_env`); elsewhere the menu is as before. In such
+a menu the install's own entry (not its copies) turns 0 into 1 and anything else into 2 with `save_env` before it
+starts the kernel, and passes the count as `androidboot.pc.tries`. Once Android reaches `sys.boot_completed`, init runs
+`pc-installd --boot-done` (`pc-installd.rc`, only when `ro.boot.pc.tries` is 1 or 2), which removes the variable from
+every menu. When the count is 2 and the install's entry is the default, `grub.cfg` starts
+`lineage-<id>-more>lineage-<id>-previous` instead and prints "The last start didn't finish. Starting the previous
+system." (5 seconds where the GRUB has `sleep`). The previous system's entry passes the count as
+`androidboot.pc.fallback`; with 2, PcInstaller (`StartCheck`) posts a notification on every start until the person
+picks "Restart and try again" (`SET_BOOT_TRIES state=retry`: the count goes back to 0, then a restart) or "Keep this
+system" (`state=keep`: the previous system goes on starting, without the message). Picking the install's entry in
+the menu tries the new system again; a start that completes ends the count. An install without a previous system,
+or whose entry was written before the start check, is not counted. Changing the startup menu's settings keeps the
+counts (only the remembered choice is cleared).
 
 **Menu ids.** Each install's entry is `--id lineage-<id>`, each other system's `--id other-<16 hex>` (FNV-1a of
 its file system UUID and loader path, so it stays the same across scans). `set default=` names one of them: the
@@ -263,6 +281,7 @@ data lines, then `OK` or `ERR code=<error>`.
 | `ADD_BOOT_COPY base= name= params=` | `OK key=copy-N` | a copy of the install entry `base` with its own title and parameters (`bad_request` unless `base` is an install in the menu); `menu_failed` when the table is full |
 | `REMOVE_BOOT_COPY key=` | none | removes a copy; `bad_request` for any other entry |
 | `SET_BOOT_ORDER key= to=` | none | moves the entry to position `to` (0 is first) of the menu; the whole order is kept |
+| `SET_BOOT_TRIES state=done/retry/keep` | none | the start check of the running install in every menu's `grubenv`: `done` ends the count (a start completed; `pc-installd --boot-done` sends it), `retry` gives the new system two more starts, `keep` leaves the previous system starting without the message; `not_installed` in the live session, `menu_failed` when a menu cannot be written |
 | `REMOVE_INSTALL id=` | `PROGRESS step=prepare/remove/boot/finish percent=` | removes the install with that id like `UNINSTALL`, found by its `install-<id>.id`; when its folder was not found, only its entries leave the menus. `running_system` for the running install, `not_installed` for an unknown id |
 
 `(+fd)`: the package's file descriptor travels with the line (`SCM_RIGHTS`); pc-installd closes it after the

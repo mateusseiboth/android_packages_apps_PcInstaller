@@ -8,6 +8,8 @@
  *   pc-installd --grub-entry FOLDER ID TITLE [previous]  print its GRUB menu entry
  *   pc-installd --grub-menu DIR PANEL_PX    rewrite DIR/grub.cfg (entries in DIR/entries) as for a GRUB with every
  *                                           font and the theme, on a panel PANEL_PX pixels on its short side
+ *   pc-installd --boot-done                 the running install started completely: ends GRUB's count of its starts
+ *                                           (the start check, grubcfg.h); init runs it (pc-installd.rc)
  */
 #define _GNU_SOURCE
 #include <errno.h>
@@ -200,11 +202,28 @@ static int print_grub_entry(int argc, char **argv)
 static int print_grub_menu(int argc, char **argv)
 {
 	(void)argc;
-	unsigned caps = GRUB_CAP_ENV | GRUB_CAP_THEME;
+	unsigned caps = GRUB_CAP_ENV | GRUB_CAP_THEME | GRUB_CAP_SLEEP;
 	for (int i = 0; i < GRUB_FONT_COUNT; i++)
 		caps |= GRUB_CAP_FONT_BASE << i;
 	struct menu_target t = { 1, 0, caps, atoi(argv[3]) };
 	return rebuild_menu_with(argv[2], "", NULL, &t) ? 1 : 0;
+}
+
+static void read_reply(void *ctx, const char *line)
+{
+	*(int *)ctx = !strncmp(line, "OK", 2);
+	fputs(line, stderr);
+}
+
+static int run_boot_done(int argc, char **argv)
+{
+	(void)argc;
+	(void)argv;
+	static struct server s;
+	int is_ok = 0;
+	server_init(&s, linux_sys_env(), linux_sys_ops());
+	handle_line(&s, "SET_BOOT_TRIES state=done", read_reply, &is_ok);
+	return is_ok ? 0 : 1;
 }
 
 static const struct {
@@ -215,6 +234,7 @@ static const struct {
 	{ "--cmdline", 4, print_cmdline },
 	{ "--grub-entry", 5, print_grub_entry },
 	{ "--grub-menu", 4, print_grub_menu },
+	{ "--boot-done", 2, run_boot_done },
 };
 
 int main(int argc, char **argv)

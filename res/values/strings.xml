@@ -284,4 +284,12 @@
     <string name="loaders_bad">The saved startup menu is damaged. Install the next update to get it again.</string>
     <string name="loaders_failed">The startup menu could not be reinstalled. It was left as it was. Try again.</string>
     <string name="error_no_loaders">No startup menu is saved yet. Install the next update first.</string>
+
+    <!-- The previous system started in place of an update (StartCheck). -->
+    <string name="start_check_channel">Startup</string>
+    <string name="start_check_title">The update didn\'t start</string>
+    <string name="start_check_body">The previous system was started. You can restart and try the update again, or keep this system.</string>
+    <string name="start_check_retry">Restart and try again</string>
+    <string name="start_check_keep">Keep this system</string>
+    <string name="start_check_failed">The choice could not be saved. Try again.</string>
 </resources>

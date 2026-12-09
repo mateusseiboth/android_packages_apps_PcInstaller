@@ -39,6 +39,7 @@ const char *find_refresh_name(enum boot_refresh r);
 #define GRUB_CAP_ENV 1u /* load_env/save_env: remembering the last choice */
 #define GRUB_CAP_FONT_BASE 2u /* bit (GRUB_CAP_FONT_BASE << i) set: font size GRUB_FONT_SIZES[i] is built in */
 #define GRUB_CAP_THEME (GRUB_CAP_FONT_BASE << 4) /* the gfxmenu theme (theme/pc-<px>.txt and its pictures) */
+#define GRUB_CAP_SLEEP (GRUB_CAP_FONT_BASE << 5) /* sleep: the start check's message stays on screen (grubcfg.h) */
 #define GRUB_FONT_COUNT 4
 extern const int GRUB_FONT_SIZES[GRUB_FONT_COUNT];
 /* The memdisk path of a size's font, e.g. fonts/pc-32.pf2 */

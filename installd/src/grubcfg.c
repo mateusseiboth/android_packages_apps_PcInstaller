@@ -82,40 +82,46 @@ static const char *find_old_initrd(const struct entry_params *p)
 	return p->previous & PREVIOUS_INITRD ? INITRD_OLD : INITRD_FILE;
 }
 
-/* The first variant is the main entry; the others go in its "more options" submenu. */
+/* The first variant is the main entry; the others go in its "more options" submenu. head and extra are formats
+ * of the install id. The previous system has an id too: after an update that does not start, the menu starts it
+ * by itself (put_start_check), and androidboot.pc.fallback tells Android how many starts failed before. */
 static const struct {
 	const char *title;
+	const char *head;
 	const char *extra;
 	int (*is_wanted)(const struct entry_params *);
 	const char *(*kernel)(const struct entry_params *);
 	const char *(*initrd)(const struct entry_params *);
 } VARIANTS[] = {
-	{ "LineageOS (%s)", "quiet", is_always, find_kernel, find_initrd },
-	{ "LineageOS (%s), safe graphics", "nomodeset", is_always, find_kernel, find_initrd },
+	{ "LineageOS (%s)", " --class lineage --id lineage-%s", "quiet", is_always, find_kernel, find_initrd },
+	{ "LineageOS (%s), safe graphics", "", "nomodeset", is_always, find_kernel, find_initrd },
 	/* Laptops with an NVIDIA card next to the integrated GPU: NVIDIA is not supported yet, and with nouveau
 	 * on it the system could start on that card and keep restarting its graphics. */
-	{ "LineageOS (%s), NVIDIA", "nouveau.modeset=0 quiet", is_always, find_kernel, find_initrd },
-	{ "LineageOS (%s), previous system", "pc.previous=1 quiet", has_previous, find_old_kernel, find_old_initrd },
+	{ "LineageOS (%s), NVIDIA", "", "nouveau.modeset=0 quiet", is_always, find_kernel, find_initrd },
+	{ "LineageOS (%s), previous system", " --id lineage-%s" PREVIOUS_KEY_SUFFIX,
+	  "pc.previous=1 androidboot.pc.fallback=${lineage_%s_tries} quiet", has_previous, find_old_kernel,
+	  find_old_initrd },
 	/* adb on TCP 5555 from boot, as the live ISO's debug entry: with it an app on the PC itself reaches
 	 * a root shell (adb connect 127.0.0.1:5555, adb root), without Wi-Fi or a second computer. */
-	{ "LineageOS (%s), debug: adb over network", "androidboot.pc.adb=1", is_always, find_kernel, find_initrd },
+	{ "LineageOS (%s), debug: adb over network", "", "androidboot.pc.adb=1", is_always, find_kernel, find_initrd },
 };
 
 static void put_variant(struct writer *w, const struct entry_params *p, size_t i, const char *indent)
 {
-	char title[160], args[256], cmdline[1024], id_file[256], text[2048];
+	char title[160], head[96], extra[160], args[256], cmdline[1024], id_file[256], text[2048];
 	build_title(title, sizeof title, VARIANTS[i].title, p->title);
-	snprintf(args, sizeof args, "pc.id=%s %s", p->id, VARIANTS[i].extra);
+	snprintf(head, sizeof head, VARIANTS[i].head, p->id);
+	snprintf(extra, sizeof extra, VARIANTS[i].extra, p->id);
+	snprintf(args, sizeof args, "pc.id=%s %s", p->id, extra);
 	build_kernel_cmdline(cmdline, sizeof cmdline, p->folder, args);
 	build_id_file(id_file, sizeof id_file, p->folder, p->id);
 	snprintf(text, sizeof text,
-		 "%1$smenuentry \"%2$s\"%3$s%4$s {\n"
-		 "%1$s    search --no-floppy --set=root --file /%5$s\n"
-		 "%1$s    linux /%6$s/%8$s %7$s\n"
-		 "%1$s    initrd /%6$s/%9$s\n"
+		 "%1$smenuentry \"%2$s\"%3$s {\n"
+		 "%1$s    search --no-floppy --set=root --file /%4$s\n"
+		 "%1$s    linux /%5$s/%7$s %6$s\n"
+		 "%1$s    initrd /%5$s/%8$s\n"
 		 "%1$s}\n",
-		 indent, title, i ? "" : " --class lineage --id lineage-", i ? "" : p->id, id_file, p->folder, cmdline,
-		 VARIANTS[i].kernel(p), VARIANTS[i].initrd(p));
+		 indent, title, head, id_file, p->folder, cmdline, VARIANTS[i].kernel(p), VARIANTS[i].initrd(p));
 	put(w, text);
 }
 
@@ -173,18 +179,71 @@ int build_menu(char *out, size_t cap, const struct menu_params *m)
 	return build_chosen_menu(out, cap, m, &c);
 }
 
-/* The last entry started is saved in grubenv next to grub.cfg. root is the partition holding the menu here. */
-static void put_remembered_default(struct writer *w, const struct menu_choice *c)
+void build_tries_name(char *out, size_t cap, const char *id) { snprintf(out, cap, "lineage_%s_tries", id); }
+
+int has_previous_entry(const char *text, const char *id)
+{
+	char needle[MENU_KEY_MAX + 48];
+	snprintf(needle, sizeof needle, " --id lineage-%s" PREVIOUS_KEY_SUFFIX " {", id);
+	return strstr(text, needle) != NULL;
+}
+
+static void put_tries_names(struct writer *w, const struct menu_choice *c)
+{
+	char name[MENU_KEY_MAX + 16];
+	for (int i = 0; i < c->checked_count; i++) {
+		build_tries_name(name, sizeof name, c->checked_ids[i]);
+		put(w, " "), put(w, name);
+	}
+}
+
+/* The menu's grubenv next to grub.cfg (root is the partition holding the menu here) keeps the last entry started
+ * and the start check's counts. A submenu sees only exported variables: the previous system's entry, in "more
+ * options", passes its install's count on. */
+static void put_env(struct writer *w, const struct menu_choice *c)
 {
 	char text[512];
-	if (!c->is_remembered || !c->menu_dir)
+	if (!c->menu_dir || (!c->is_remembered && !c->checked_count))
 		return;
-	snprintf(text, sizeof text,
-		 "set menu_env=\"($root)/%s/grubenv\"\n"
-		 "if [ -f \"${menu_env}\" ]; then load_env -f \"${menu_env}\" saved_entry; fi\n"
-		 "if [ -n \"${saved_entry}\" ]; then set default=\"${saved_entry}\"; fi\n",
-		 c->menu_dir);
+	snprintf(text, sizeof text, "set menu_env=\"($root)/%s/grubenv\"\nif [ -f \"${menu_env}\" ]; then load_env -f \"${menu_env}\"%s",
+		 c->menu_dir, c->is_remembered ? " saved_entry" : "");
 	put(w, text);
+	put_tries_names(w, c);
+	put(w, "; fi\n");
+	if (c->checked_count) {
+		put(w, "export");
+		put_tries_names(w, c);
+		put(w, "\n");
+	}
+	if (c->is_remembered)
+		put(w, "if [ -n \"${saved_entry}\" ]; then set default=\"${saved_entry}\"; fi\n");
+}
+
+/* An install whose last two starts never completed: when it is the entry that would start, the previous system
+ * starts instead and the screen says why (a few seconds where GRUB has sleep). TRIES_KEEP does the same silently. */
+static void put_start_check(struct writer *w, const struct menu_choice *c, const char *id)
+{
+	char name[MENU_KEY_MAX + 16], key[MENU_KEY_MAX + 64], text[1024];
+	build_tries_name(name, sizeof name, id);
+	snprintf(key, sizeof key, "lineage-%1$s-more>lineage-%1$s" PREVIOUS_KEY_SUFFIX, id);
+	snprintf(text, sizeof text,
+		 "if [ \"${default}\" = lineage-%1$s ]; then\n"
+		 "    if [ \"${%2$s}\" = " TRIES_FAILED " ]; then\n"
+		 "        set default=\"%3$s\"\n"
+		 "        echo \"The last start didn't finish. Starting the previous system.\"\n"
+		 "%4$s"
+		 "    elif [ \"${%2$s}\" = " TRIES_KEEP " ]; then\n"
+		 "        set default=\"%3$s\"\n"
+		 "    fi\n"
+		 "fi\n",
+		 id, name, key, c->has_sleep ? "        sleep 5\n" : "");
+	put(w, text);
+}
+
+static void put_start_checks(struct writer *w, const struct menu_choice *c)
+{
+	for (int i = 0; c->menu_dir && i < c->checked_count; i++)
+		put_start_check(w, c, c->checked_ids[i]);
 }
 
 /* The fonts are in the memdisk of the signed GRUB: Secure Boot refuses a font read from the disk. When the font
@@ -213,7 +272,8 @@ int build_chosen_menu(char *out, size_t cap, const struct menu_params *m, const 
 		 c->default_key);
 	put(&w, header);
 	put_font(&w, c);
-	put_remembered_default(&w, c);
+	put_env(&w, c);
+	put_start_checks(&w, c);
 	put(&w, "\n");
 	for (int i = 0; i < m->count; i++) {
 		put(&w, m->entries[i]);
@@ -287,24 +347,44 @@ static void read_entry_id(const char *text, char *out, size_t cap)
 		snprintf(out, cap, "%.*s", (int)strcspn(id + 6, " \n"), id + 6);
 }
 
+/* The count goes up before the system starts: a start that never completes stays counted. */
+static void put_tries_lines(struct writer *w, const char *name)
+{
+	char text[512];
+	snprintf(text, sizeof text,
+		 "    if [ -f \"${menu_env}\" -a -n \"${%1$s}\" ]; then\n"
+		 "        if [ \"${%1$s}\" = " TRIES_ARMED " ]; then set %1$s=1; else set %1$s=" TRIES_FAILED "; fi\n"
+		 "        save_env -f \"${menu_env}\" %1$s\n"
+		 "    fi\n",
+		 name);
+	put(w, text);
+}
+
 int build_tweaked_entry(char *out, size_t cap, const char *text, const struct entry_tweak *t, const char *as_key,
-			int is_remembered, int keep_rest)
+			unsigned lines, int keep_rest)
 {
 	struct writer w = { out, cap, 0, 0 };
-	char key[MENU_KEY_MAX + 8], lines[384];
+	char key[MENU_KEY_MAX + 8], saving[384], tries[MENU_KEY_MAX + 16] = "", tries_arg[MENU_KEY_MAX + 48] = "";
 	const char *p = strncmp(text, "menuentry \"", 11) ? NULL : put_header(&w, text, t, as_key);
 	if (!p) {
 		put(&w, text);
 		return finish(&w);
 	}
 	read_entry_id(text, key, sizeof key);
-	snprintf(lines, sizeof lines, "    if [ -f \"${menu_env}\" ]; then\n        set saved_entry=%s\n        save_env -f \"${menu_env}\" saved_entry\n    fi\n",
+	snprintf(saving, sizeof saving, "    if [ -f \"${menu_env}\" ]; then\n        set saved_entry=%s\n        save_env -f \"${menu_env}\" saved_entry\n    fi\n",
 		 as_key ? as_key : key);
-	if (is_remembered && (as_key || *key))
-		put(&w, lines);
+	if ((lines & TWEAK_REMEMBER) && (as_key || *key))
+		put(&w, saving);
+	if ((lines & TWEAK_TRIES) && !as_key && !strncmp(key, "lineage-", 8)) {
+		build_tries_name(tries, sizeof tries, key + 8);
+		snprintf(tries_arg, sizeof tries_arg, " androidboot.pc.tries=${%s}", tries);
+		put_tries_lines(&w, tries);
+	}
 	while (*p && strncmp(p, "}\n", 2)) {
 		size_t n = strcspn(p, "\n");
 		put_n(&w, p, n);
+		if (is_kernel_line(p))
+			put(&w, tries_arg);
 		if (is_kernel_line(p) && t->params[0])
 			put(&w, " "), put(&w, t->params);
 		put(&w, "\n");
