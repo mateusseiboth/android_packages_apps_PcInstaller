@@ -29,6 +29,7 @@ struct running_install {
 	char part[32];
 	char folder[128];
 	char id[64];
+	int is_previous; /* pc.previous=1: the system from before the last update, which runs without the patches */
 	struct build_info build;
 };
 

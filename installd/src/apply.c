@@ -469,11 +469,13 @@ static const char *commit_update(struct apply_run *r)
 
 /* ---- patch ---------------------------------------------------------------------------- */
 
-/* Made for one build; with an update staged, the next boot runs another one. */
+/* Made for one build; with an update staged, the next boot runs another one. pc-init lays patches/ over the
+ * current system only: from the previous system a patch made for it would land on the newer one (#232: a
+ * services.jar from 20261208-0310 over 20261208-1904, whose system_server then aborted at every start). */
 static const char *check_patch(struct apply_run *r)
 {
 	int is_staged = exists(in_folder(r, SYSTEM_NEW_IMAGE)) || exists(in_folder(r, SYSTEM_NEW_DIR));
-	return strcmp(r->m->build, r->job->current_build) || is_staged ? "wrong_base" : NULL;
+	return strcmp(r->m->build, r->job->current_build) || is_staged || r->job->is_previous ? "wrong_base" : NULL;
 }
 
 static const char *clear_patch(struct apply_run *r)

@@ -480,7 +480,7 @@ static const char *open_running(const struct request *q, struct apply_job *job)
 		return "not_installed";
 	*job = (struct apply_job){ .env = s->env, .ops = s->ops, .target = target, .parts = s->parts,
 				   .count = s->count, .folder = s->running.folder, .id = s->running.id, .locale = "",
-				   .current_build = s->running.build.build };
+				   .current_build = s->running.build.build, .is_previous = s->running.is_previous };
 	return NULL;
 }
 

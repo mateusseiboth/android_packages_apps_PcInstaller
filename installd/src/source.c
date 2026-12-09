@@ -221,6 +221,16 @@ static void parse_install_id(const char *cmdline, char *out, size_t cap)
 			snprintf(out, cap, "%s", w + 6);
 }
 
+static int is_previous_cmdline(const char *cmdline)
+{
+	char buf[4096];
+	int previous = 0;
+	snprintf(buf, sizeof buf, "%s", cmdline);
+	for (char *save = NULL, *w = strtok_r(buf, " \t\n", &save); w; w = strtok_r(NULL, " \t\n", &save))
+		previous |= !strcmp(w, "pc.previous=1");
+	return previous;
+}
+
 /* The device mounted on mountpoint in mountinfo; the last mount there wins. */
 static int parse_mount_device(const char *mountinfo, const char *mountpoint, unsigned *major, unsigned *minor)
 {
@@ -297,6 +307,7 @@ int find_running_install(const struct sys_env *env, const struct sys_ops *ops, s
 	if (read_text(env->cmdline, text, sizeof text) || parse_live_cmdline(text, out->folder, sizeof out->folder))
 		return -1;
 	parse_install_id(text, out->id, sizeof out->id);
+	out->is_previous = is_previous_cmdline(text);
 	if (read_lines(env->mountinfo, text, sizeof text) || find_root_partition(env, ops, text, out->part, sizeof out->part))
 		return -1;
 	read_build_file(env->build_prop, &out->build);

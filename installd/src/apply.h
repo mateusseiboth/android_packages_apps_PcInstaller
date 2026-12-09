@@ -28,6 +28,7 @@ struct apply_job {
 	const char *id;                 /* pc.id, when the folder holds no id file */
 	const char *locale;             /* update: the app's language for the boot screen; may be empty */
 	const char *current_build;      /* the running system's ro.system.build.date.utc */
+	int is_previous;                /* the running system is the previous one (pc.previous=1) */
 	const char *current_flavor;
 	struct room_report *room;       /* may be NULL; written when run_apply fails with no_room */
 	char *loaders;                  /* may be NULL (16 bytes): how the ESP's loaders went, find_refresh_name(); empty
