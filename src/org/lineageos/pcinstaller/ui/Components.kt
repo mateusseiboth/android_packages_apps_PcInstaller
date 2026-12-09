@@ -13,12 +13,16 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.FlowRowScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
@@ -43,8 +47,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -219,19 +226,38 @@ fun ChoiceCard(
     }
 }
 
-/** A row of exclusive choices as one pill: the chosen one is filled. */
+/** Room on each side of a segment's label. */
+private val SEGMENT_PADDING = 16.dp
+
+/** Half a segment's height plus the frame: one line of segments is a pill, more lines keep the same corners. */
+private val SEGMENTS_SHAPE = RoundedCornerShape(26.dp)
+
+/**
+ * Exclusive choices as one pill: the chosen one is filled. Every segment is at least as wide as the widest label,
+ * so a label never breaks inside a word (#203); what does not fit on one line goes to the next.
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SegmentedChoice(labels: List<String>, selectedIndex: Int, enabled: Boolean, onSelect: (Int) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().clip(PILL_SHAPE).background(MaterialTheme.colorScheme.surfaceContainer).padding(4.dp),
+    val style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val segmentWidth = remember(labels, style, density) {
+        with(density) { (labels.maxOfOrNull { measurer.measure(it, style).size.width } ?: 0).toDp() } + SEGMENT_PADDING * 2
+    }
+    FlowRow(
+        Modifier.fillMaxWidth().clip(SEGMENTS_SHAPE).background(MaterialTheme.colorScheme.surfaceContainer).padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        labels.forEachIndexed { index, label -> Segment(label, index == selectedIndex, enabled) { onSelect(index) } }
+        labels.forEachIndexed { index, label ->
+            Segment(label, style, segmentWidth, index == selectedIndex, enabled) { onSelect(index) }
+        }
     }
 }
 
 @Composable
-private fun RowScope.Segment(label: String, isSelected: Boolean, enabled: Boolean, onClick: () -> Unit) {
+private fun FlowRowScope.Segment(label: String, style: TextStyle, minWidth: Dp, isSelected: Boolean, enabled: Boolean, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val isHovered by interaction.collectIsHoveredAsState()
     val colors = MaterialTheme.colorScheme
@@ -240,11 +266,12 @@ private fun RowScope.Segment(label: String, isSelected: Boolean, enabled: Boolea
     val background by animateColorAsState(target, label = "segment")
     val content = colors.onPrimary.takeIf { isSelected } ?: colors.onSurface
     Box(
-        Modifier.weight(1f).height(44.dp).alpha(1f.takeIf { enabled } ?: 0.6f).clip(PILL_SHAPE).background(background)
+        Modifier.weight(1f).widthIn(min = minWidth).heightIn(min = 44.dp).alpha(1f.takeIf { enabled } ?: 0.6f).clip(PILL_SHAPE)
+            .background(background)
             .hoverable(interaction).clickable(interactionSource = interaction, indication = ripple(), enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = content)
+        Text(label, Modifier.padding(horizontal = SEGMENT_PADDING), style = style, color = content, textAlign = TextAlign.Center)
     }
 }
 
