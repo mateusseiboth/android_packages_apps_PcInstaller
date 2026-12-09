@@ -298,6 +298,8 @@ class InstallerViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun setBootTheme(themed: Boolean) = changeBootMenu { it.setBootTheme(themed) }
 
+    fun setBootOptions(options: String) = changeBootMenu { it.setBootOptions(options) }
+
     fun setBootEntry(entry: BootEntry, name: String, params: String) =
         changeBootMenu { it.setBootEntry(entry.key, name, params) }
 

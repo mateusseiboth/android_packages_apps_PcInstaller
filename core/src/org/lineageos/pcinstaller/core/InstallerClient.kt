@@ -87,6 +87,9 @@ class InstallerClient(private val transport: Transport) {
     fun setBootTheme(themed: Boolean): DaemonResult<Unit> =
         request("SET_BOOT_MENU", "theme" to FLAGS.getValue(themed)) { }
 
+    /** Kernel options added to every LineageOS start (the install's entry and its previous system); empty clears them. */
+    fun setBootOptions(options: String): DaemonResult<Unit> = request("SET_BOOT_MENU", "options" to options) { }
+
     /** Sets the title and the extra kernel arguments of an entry; an empty text clears it. */
     fun setBootEntry(key: String, name: String, params: String): DaemonResult<Unit> =
         request("SET_BOOT_ENTRY", "key" to key, "name" to name, "params" to params) { }
@@ -214,6 +217,7 @@ private fun List<Message>.toBootMenu(): BootMenu {
         isMenuHidden = menu.flag("hide_menu"), isLastChoiceRemembered = menu.flag("remember"),
         canRememberChoice = menu.flag("remember_ok"), textSize = menu.long("text_size").toInt(),
         canSizeText = menu.flag("text_size_ok"), isThemed = menu.flag("theme"), canTheme = menu.flag("theme_ok"),
+        bootOptions = menu["options"].orEmpty(),
     )
 }
 

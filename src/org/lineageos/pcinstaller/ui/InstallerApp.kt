@@ -95,6 +95,7 @@ fun InstallerApp(viewModel: InstallerViewModel, isLive: Boolean, onReboot: () ->
         setBootRemember = viewModel::setBootRemember,
         setBootTextSize = viewModel::setBootTextSize,
         setBootTheme = viewModel::setBootTheme,
+        setBootOptions = viewModel::setBootOptions,
         setBootEntry = viewModel::setBootEntry,
         addBootCopy = viewModel::addBootCopy,
         removeBootCopy = viewModel::removeBootCopy,

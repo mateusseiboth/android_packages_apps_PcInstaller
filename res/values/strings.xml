@@ -253,6 +253,10 @@
     <string name="boot_remember_title">Remember the last choice</string>
     <string name="boot_remember_body">Starts the system you used last time.</string>
     <string name="boot_remember_unavailable">Not available here. Applying a system update may enable it.</string>
+    <string name="boot_kernel_options_section">Kernel options</string>
+    <string name="boot_kernel_options_body">Added to every LineageOS start and kept by updates. Applies on the next start.</string>
+    <string name="boot_kernel_options_label">Options</string>
+    <string name="boot_kernel_options_hint">Separated by spaces, for example i915.enable_psr=0.</string>
     <string name="boot_edit">Edit</string>
     <string name="boot_edit_title">Startup options</string>
     <string name="boot_name_label">Name in the menu</string>

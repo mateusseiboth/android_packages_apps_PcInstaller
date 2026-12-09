@@ -13,7 +13,9 @@
   a whole grub.cfg for one install. Tests run menus through `grub2-script-check`; `tools/bios_boot_test.sh` boots
   the BIOS code in QEMU (128 MiB).
 - The startup menu page's choices (default entry, timeout, hidden entries) live in `boot-menu.conf` in every menu
-  directory and `rebuild_menu` applies them on every rebuild (also `menu=`/`remember=` lines, `title=`/`params=`/`copy=` per entry key and `order=`; copies are `copy-N` blocks cut from their install's entry, remembered default is a 1024-byte `grubenv` next to grub.cfg, created by `rebuild_menu_for` only on ext4/vfat; `save_env` is guarded by `-f`); never write `set default=`/`set timeout=` elsewhere.
+  directory and `rebuild_menu` applies them on every rebuild (also `menu=`/`remember=` lines, `title=`/`params=`/`copy=` per entry key, `order=` and `options=`, the person's own kernel options on every install's own and previous-system entry; copies are `copy-N` blocks cut from their install's entry, remembered default is a 1024-byte `grubenv` next to grub.cfg, created by `rebuild_menu_for` only on ext4/vfat; `save_env` is guarded by `-f`); never write `set default=`/`set timeout=` elsewhere.
+  `grub.cfg` ends with `# pc-installd sum <hash>`: without a matching one, kernel options typed into it by hand go to
+  `options=` once on the next rebuild (`keep_hand_options`); keep that line last.
   Entry ids: `lineage-<id>`, `other-<hash>` (`grubcfg.c`). The running install's partition is scanned read-write
   (`scan_machine_with`): the kernel refuses a second read-only mount of it.
 - Secure Boot (README, "Secure Boot"): never assume a key; the `.der` always comes from the live source (each
@@ -28,4 +30,6 @@
   `lineage-<id>-more>lineage-<id>-previous`. `grubenv` is edited only through `grubenv.c` (in place, never removed
   while counts are in it); only menus with `can_remember` count; `sleep` only with `GRUB_CAP_SLEEP`.
 - Kept loaders: the last `bootloader` member stays in `<install>/boot/` (`keep_boot_bundle`); `REINSTALL_LOADERS` reapplies it through `refresh_bootloader`, never another way.
+- GRUB for BIOS next to UEFI (#237, README): a UEFI install adds it only through `BIOS_NEXT_TO_UEFI_RULES`
+  (`install.c`); it never fails the install and never touches another system's boot code or a used gap.
 - Commits: no AI attribution lines.

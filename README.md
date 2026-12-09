@@ -64,6 +64,17 @@ the device tree only adds both to `PRODUCT_PACKAGES`.
     choice" and "Text size" (Automatic, Small, Medium, Large, Extra large: 16, 24, 32, 40 px) with a "Use the menu theme" switch under it (`theme=0` in `boot-menu.conf`; off with the size on Automatic keeps the plain firmware-console menu, off with a chosen size keeps that font without the theme). Both are offered only
     when every ESP's GRUB has `save_env` / the built-in fonts; an older install gets them after an update that
     carries the loaders.
+    "Kernel options" (`options=` in `boot-menu.conf`, up to 255 characters, the same characters as an entry's
+    parameters) is the supported place for the person's own kernel options (`i915.enable_psr=0
+    i915.enable_dc=0`): every rebuild appends them to the kernel line of each install's own entry and of its
+    previous system (and of the copies), before the entry's own `params=`; safe graphics, NVIDIA and debug start
+    as they are. Kernel arguments need nothing from GRUB, so they work with any GRUB on the ESP. Options typed
+    into `grub.cfg` by hand are kept once, best effort: every `grub.cfg` pc-installd writes ends with
+    `# pc-installd sum <FNV-1a of the lines above>`; when the next rebuild finds that line missing or not
+    matching, the arguments on the installs' own and previous-system kernel lines that their `entries/<id>.cfg`
+    (and the entry's `params=`) do not have are added to `options=` before the menu is written again. Arguments
+    removed by hand, other entries and whole new `menuentry` blocks are not carried over. The update that brings
+    this is still written by the previous pc-installd, so edits made before it may have to be typed once more.
 
   **The loaders on the ESP.** An update or patch may carry a `bootloader` member (`make_update.py --bootloader`:
   a ustar of `shimx64.efi`, `mmx64.efi`, `grubx64.efi` and the builder's `.der`). After the commit pc-installd
@@ -127,6 +138,7 @@ core.img                         in the GPT BIOS boot partition, else the free s
                                  partition (from LBA 34 on GPT, LBA 1 on MBR)
 <partition>/pc-grub/i386-pc/     GRUB's modules; core.img finds /pc-grub/grub.cfg and loads them from here
 <partition>/pc-grub/mbr-<disk>.bak  the boot code GRUB replaced
+(a UEFI install on a GPT disk writes the same, when safe: "GRUB for BIOS next to UEFI" below)
 
 Every menu directory (EFI/LineageOS, pc-grub)
     entries/<id>.cfg             one per install: its entry plus a submenu with safe graphics (nomodeset), NVIDIA
@@ -136,7 +148,7 @@ Every menu directory (EFI/LineageOS, pc-grub)
                                  and adb over the network (androidboot.pc.adb=1: a root shell from the PC itself
                                  through adb connect 127.0.0.1:5555)
     grub.cfg                     rebuilt from all entries + the other systems found + (UEFI) firmware settings
-    boot-menu.conf               the startup menu page's choices (timeout=, default=<id>, hidden=<id>, menu=, remember= (kept in a 1024-byte `grubenv` next to grub.cfg, created by pc-installd on ext4/vfat only; the entries call `save_env` only when that file exists), title=, params=, copy= and order= lines),
+    boot-menu.conf               the startup menu page's choices (timeout=, default=<id>, hidden=<id>, menu=, remember= (kept in a 1024-byte `grubenv` next to grub.cfg, created by pc-installd on ext4/vfat only; the entries call `save_env` only when that file exists), title=, params=, copy=, order= and options= lines),
                                  written into every menu directory; a new menu directory gets a copy
     grubenv                      also the start check's counts, lineage_<id>_tries (kept while the file is whole)
 ```
@@ -186,6 +198,28 @@ every partition of the live USB stick, are refused with a one-sentence reason.
 BIOS needs room for core.img (255 sectors): disks partitioned in the last 15 years leave 1 MiB before the first
 partition. Only a disk whose first partition starts at sector 63 (or a disk with 4 KiB sectors, which BIOS
 cannot boot from) is refused (`no_boot_room`).
+
+**GRUB for BIOS next to UEFI** (#237). Some firmware (a Dell OptiPlex 390 with SATA in ATA mode) lists the UEFI
+entry but cannot read the disk in UEFI, while Legacy works. So a UEFI install also writes GRUB for BIOS on the
+target disk (`save_bios_next_to_uefi` in `install.c`), and the same disk then starts in either mode without a
+reinstall: boot.img in the protective MBR's boot code (partition entry and disk id kept, the old code saved as
+`pc-grub/mbr-<disk>.bak`), core.img in the GPT BIOS boot partition (`21686148-6449-6E6F-744E-656564454649`), and
+`pc-grub/` on the target partition. That BIOS menu is kept like every menu directory, so it lists the same installs
+and startup menu settings as `EFI/LineageOS/grub.cfg` (with the BIOS way of starting other systems, no firmware
+settings entry). It is done only when all of these hold, else skipped and the reason logged
+(`pc-installd: BIOS boot next to UEFI on <disk>: ...`, stderr, sent to dmesg by `stdio_to_kmsg`); the install goes
+on either way:
+- the target disk is not removable: no `removable` media flag, no `/usb` in its sysfs path, not an SD card;
+- it is GPT with 512-byte sectors;
+- its first sector holds no boot code (all zero), or GRUB's that we wrote (a `pc-grub/` on that disk). Another
+  system's code, including another GRUB, stays: a BIOS-mode install keeps its current rules (save and replace);
+- core.img fits a BIOS boot partition, or else the gap after the GPT entries, only when nothing is written from
+  LBA 34 to the first partition (or to 1 MiB, if that partition starts later). A gap we filled ourselves is reused.
+
+The last removal puts the saved code back (`restore_bios_boot`) and clears the core.img its boot code pointed at,
+only when that lies wholly in the gap before the first partition (never inside a partition), so the gap is unused
+again for the next install. Uninstall reads the target's own `pc-grub/` from its read-write mount, since the kernel
+refuses the scan's second, read-only mount of it.
 
 An update removes `system.old*`, renames the system to `system.old*`, writes the new one and puts the old one
 back if that fails. It keeps the kernel and initrd it replaces as `kernel.old`/`initrd.old.img` (a new install
@@ -274,8 +308,8 @@ data lines, then `OK` or `ERR code=<error>`.
 | `REMOVE_PATCH name=` | none: `OK reboot=1` | deletes the patch (it stops at the next boot) and puts back `kernel.old`/`initrd.old.img` when it replaced them and no other patch did; `bad_request` for an unknown name |
 | `ADDONS` | `ADDON name= title= version= size= bundled=` | the add-ons laid over the system at boot (`addons/*.img`), in name order; `bundled=1`: the installer wrote it (no json next to it, or `google`/`none`), so it cannot be removed here |
 | `REMOVE_ADDON name=` | none: `OK reboot=1` | deletes the add-on (it stops at the next boot); `bad_request` for an unknown or bundled one |
-| `BOOT_MENU` | `MENU menus= timeout= hide_menu= remember= remember_ok= text_size= text_size_ok= theme= theme_ok=`, then `ENTRY key= kind=lineage/other/copy title= id= part= folder= found= running= hidden= default= in_menu= copy= base= name= params= cmdline=` | the startup menu: `menus` counts the menu directories (0: no menu of ours), each install of the menus and each one found on a disk (`found=0`: its folder is gone, `in_menu=0`: it has no entry), then the other systems and the copies, in the order the person chose; `default=1` on what `grub.cfg` starts; `name`: the title the person gave it, `params`: the kernel parameters they added, `cmdline`: the install's own parameters, `base`: the install a copy starts from; `hide_menu=1`: only Esc shows the menu, `remember=1`: the last system started is the next default, `remember_ok=0`: a menu directory sits on a file system GRUB cannot write (only ext4 and vfat/ESP can), so no `grubenv` is kept and no `save_env` is written there; the page says remembering is unavailable |
-| `SET_BOOT_MENU default= timeout= hide_menu=0/1 remember=0/1 text_size=0/16/24/32/40 theme=0/1` | none | any of the fields (`text_size` 0: by the panel; `theme=0`: no gfxmenu theme, and with `text_size` 0 no gfxterm either, the plain console menu of before, while a chosen size still gets its font; written to `boot-menu.conf` as `theme=0`, absent means on; `remember_ok`, `text_size_ok` and `theme_ok` say whether the GRUBs on the ESPs can do it): the entry started by default (one with `in_menu=1`; it is shown again if hidden) and the seconds the menu waits (1 to 300); `bad_request` otherwise, `no_menu` without a menu |
+| `BOOT_MENU` | `MENU menus= timeout= hide_menu= remember= remember_ok= text_size= text_size_ok= theme= theme_ok= options=`, then `ENTRY key= kind=lineage/other/copy title= id= part= folder= found= running= hidden= default= in_menu= copy= base= name= params= cmdline=` | the startup menu: `menus` counts the menu directories (0: no menu of ours), each install of the menus and each one found on a disk (`found=0`: its folder is gone, `in_menu=0`: it has no entry), then the other systems and the copies, in the order the person chose; `default=1` on what `grub.cfg` starts; `name`: the title the person gave it, `params`: the kernel parameters they added, `cmdline`: the install's own parameters, `base`: the install a copy starts from; `hide_menu=1`: only Esc shows the menu, `remember=1`: the last system started is the next default, `remember_ok=0`: a menu directory sits on a file system GRUB cannot write (only ext4 and vfat/ESP can), so no `grubenv` is kept and no `save_env` is written there; the page says remembering is unavailable |
+| `SET_BOOT_MENU default= timeout= hide_menu=0/1 remember=0/1 text_size=0/16/24/32/40 theme=0/1 options=` | none | any of the fields (`options`: the person's own kernel options for every LineageOS start, spaces tidied, empty clears them, `bad_request` past 255 characters or with the characters `SET_BOOT_ENTRY` refuses; `text_size` 0: by the panel; `theme=0`: no gfxmenu theme, and with `text_size` 0 no gfxterm either, the plain console menu of before, while a chosen size still gets its font; written to `boot-menu.conf` as `theme=0`, absent means on; `remember_ok`, `text_size_ok` and `theme_ok` say whether the GRUBs on the ESPs can do it): the entry started by default (one with `in_menu=1`; it is shown again if hidden) and the seconds the menu waits (1 to 300); `bad_request` otherwise, `no_menu` without a menu |
 | `HIDE_BOOT_ENTRY key= hidden=0/1` | none | hides an entry from every menu or shows it again; hiding the default entry drops that choice; `running_system` for the running install |
 | `SET_BOOT_ENTRY key= name= params=` | none | the menu title and the extra kernel parameters of an entry (`name` of any entry, `params` of an install or a copy); an empty value clears it; printable text without quotes, `$`, backslash, backtick, braces, `;`, `|`, `&`, `<`, `>`, `#`, parentheses (`bad_request`) |
 | `ADD_BOOT_COPY base= name= params=` | `OK key=copy-N` | a copy of the install entry `base` with its own title and parameters (`bad_request` unless `base` is an install in the menu); `menu_failed` when the table is full |

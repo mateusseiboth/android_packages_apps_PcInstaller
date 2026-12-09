@@ -89,6 +89,21 @@ struct menu_choice {
 /* Titles and kernel arguments the person types go into grub.cfg: printable only, nothing GRUB would parse. */
 int is_valid_entry_title(const char *text);
 int is_valid_entry_params(const char *text);
+
+/* The person's own kernel options (boot-menu.conf options=, the startup menu page): every LineageOS entry that has an
+ * id gets them, that is an install's own entry and its previous system (and the copies made from it); safe graphics,
+ * NVIDIA and debug start as they are. An entry's own params= come after them. */
+#define BOOT_OPTIONS_MAX 256
+int is_valid_boot_options(const char *text);
+/* text (an install's entry blocks) with options after the kernel arguments of each block whose id is lineage-*.
+ * 0, or -1 when cap is too small. */
+int build_optioned_entry(char *out, size_t cap, const char *text, const char *options);
+/* Options typed into grub.cfg by hand (pc-installd rewrites it on every update): the arguments on the kernel line of
+ * the block with --id key in menu that the same block of entry (as pc-installd wrote it) lacks. Each one that is not
+ * in known (the entry's own params) nor already in options, and is safe, is appended to options while it fits. */
+void find_hand_options(const char *menu, const char *entry, const char *key, const char *known, char *options,
+		       size_t cap);
+
 #define TWEAK_REMEMBER 1u /* lines that save the entry's id as the next default */
 #define TWEAK_TRIES 2u    /* an install's own entry (not a copy): the start check's count (TRIES_*) */
 

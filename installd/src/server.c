@@ -845,6 +845,7 @@ static const char *handle_boot_menu(const struct request *q)
 	line_add_u64(&l, "text_size_ok", (unsigned long long)can_size_text_in_menus(m));
 	line_add_u64(&l, "theme", (unsigned long long)(!m->settings.is_theme_off));
 	line_add_u64(&l, "theme_ok", (unsigned long long)can_theme_menus(m));
+	line_add(&l, "options", m->settings.options);
 	send_line(q, &l);
 	for (int i = 0; i < m->count; i++)
 		send_boot_entry(q, &m->entries[i]);
@@ -900,7 +901,11 @@ static const char *change_choice(const struct request *q, const struct boot_menu
 	int hide = find_flag_field(q->m, "hide_menu"), remember = find_flag_field(q->m, "remember");
 	unsigned long long size = 0;
 	int has_size = !find_u64(q->m, "text_size", &size), theme = find_flag_field(q->m, "theme");
-	if (!key && !has_timeout && hide == -1 && remember == -1 && !has_size && theme == -1)
+	/* The person's own kernel options: what GRUB would read as syntax, or too long, is refused; empty clears them. */
+	const char *options = find_field(q->m, "options");
+	if (!key && !has_timeout && hide == -1 && remember == -1 && !has_size && theme == -1 && !options)
+		return "bad_request";
+	if (options && apply_boot_options(s, options))
 		return "bad_request";
 	if (has_size && size && !is_text_size(size))
 		return "bad_request";

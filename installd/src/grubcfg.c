@@ -304,6 +304,8 @@ int is_valid_entry_title(const char *text) { return *text && is_safe_text(text, 
 
 int is_valid_entry_params(const char *text) { return is_safe_text(text, TWEAK_PARAMS_MAX, 0); }
 
+int is_valid_boot_options(const char *text) { return is_safe_text(text, BOOT_OPTIONS_MAX, 0); }
+
 /* ---- tweaking an entry ---------------------------------------------------------------- */
 
 static void put_n(struct writer *w, const char *text, size_t n)
@@ -314,6 +316,85 @@ static void put_n(struct writer *w, const char *text, size_t n)
 }
 
 static int is_kernel_line(const char *line) { return !strncmp(line + strspn(line, " \t"), "linux ", 6); }
+
+/* ---- the person's own options --------------------------------------------------------- */
+
+static int is_line_start(const char *line, const char *word)
+{
+	return !strncmp(line + strspn(line, " \t"), word, strlen(word));
+}
+
+/* A menuentry line with an id of ours: the install's own entry or its previous system. */
+static int is_optioned_header(const char *line, size_t n)
+{
+	char head[512];
+	snprintf(head, sizeof head, "%.*s", (int)n, line);
+	return is_line_start(head, "menuentry ") && strstr(head, " --id lineage-") != NULL;
+}
+
+int build_optioned_entry(char *out, size_t cap, const char *text, const char *options)
+{
+	struct writer w = { out, cap, 0, 0 };
+	int is_wanted = 0;
+	out[0] = 0;
+	for (const char *p = text; *p;) {
+		size_t n = strcspn(p, "\n");
+		is_wanted = is_line_start(p, "menuentry ") ? is_optioned_header(p, n) : is_wanted;
+		put_n(&w, p, n);
+		if (is_wanted && *options && is_kernel_line(p))
+			put(&w, " "), put(&w, options);
+		put(&w, p[n] ? "\n" : "");
+		p += n + (p[n] != 0);
+	}
+	return finish(&w);
+}
+
+/* The arguments after the kernel path on the kernel line of the block "--id <key> {"; empty without one. */
+static void read_block_args(const char *text, const char *key, char *out, size_t cap)
+{
+	char needle[MENU_KEY_MAX + 16];
+	snprintf(needle, sizeof needle, "--id %s {", key);
+	const char *p = strstr(text, needle);
+	out[0] = 0;
+	for (p = p ? strchr(p, '\n') : NULL; p && *++p && !is_line_start(p, "}") && !is_kernel_line(p);)
+		p = strchr(p, '\n');
+	if (!p || !is_kernel_line(p))
+		return;
+	const char *path = p + strspn(p, " \t") + 6, *args = path + strcspn(path, " \n");
+	if (*args == ' ')
+		snprintf(out, cap, "%.*s", (int)strcspn(args + 1, "\n"), args + 1);
+}
+
+static int has_token(const char *list, const char *token)
+{
+	size_t n = strlen(token);
+	for (const char *p = list; (p = strstr(p, token)); p += n)
+		if ((p == list || p[-1] == ' ') && (p[n] == 0 || p[n] == ' '))
+			return 1;
+	return 0;
+}
+
+static int is_hand_option(const char *token, const char *written, const char *known, const char *options)
+{
+	return *token && is_valid_boot_options(token) && !has_token(written, token) && !has_token(known, token) &&
+	       !has_token(options, token);
+}
+
+void find_hand_options(const char *menu, const char *entry, const char *key, const char *known, char *options,
+		       size_t cap)
+{
+	char found[2048], written[2048], token[BOOT_OPTIONS_MAX];
+	read_block_args(menu, key, found, sizeof found);
+	read_block_args(entry, key, written, sizeof written);
+	for (char *p = found; *p;) {
+		size_t n = strcspn(p, " ");
+		snprintf(token, sizeof token, "%.*s", (int)(n < sizeof token ? n : 0), p);
+		size_t used = strlen(options), need = strlen(token) + (used != 0);
+		if (is_hand_option(token, written, known, options) && used + need < cap)
+			snprintf(options + used, cap - used, "%s%s", used ? " " : "", token);
+		p += n + (p[n] != 0);
+	}
+}
 
 /* menuentry "title" [--id key] {: the title and the id come from the tweak, the rest stays. */
 static const char *put_header(struct writer *w, const char *text, const struct entry_tweak *t, const char *as_key)

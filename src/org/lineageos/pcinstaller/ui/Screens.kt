@@ -128,6 +128,7 @@ class Actions(
     val setBootRemember: (Boolean) -> Unit,
     val setBootTextSize: (Int) -> Unit,
     val setBootTheme: (Boolean) -> Unit,
+    val setBootOptions: (String) -> Unit,
     val setBootEntry: (BootEntry, String, String) -> Unit,
     val addBootCopy: (BootEntry, String, String) -> Unit,
     val removeBootCopy: (BootEntry) -> Unit,
@@ -911,9 +912,14 @@ private val BOOT_PRESETS = listOf(
 private const val BOOT_TEXT_FORBIDDEN = "\"'\\\$`{}();|&<>#"
 private const val BOOT_NAME_MAX_BYTES = 95
 private const val BOOT_PARAMS_MAX = 159
+/** pc-installd's BOOT_OPTIONS_MAX less the terminating byte. */
+private const val BOOT_OPTIONS_MAX = 255
 
 private fun isValidBootParams(text: String): Boolean =
     text.length <= BOOT_PARAMS_MAX && text.all { it.code in 0x20..0x7e && it !in BOOT_TEXT_FORBIDDEN }
+
+private fun isValidBootOptions(text: String): Boolean =
+    text.length <= BOOT_OPTIONS_MAX && text.all { it.code in 0x20..0x7e && it !in BOOT_TEXT_FORBIDDEN }
 
 private fun isValidBootName(text: String): Boolean =
     text.isNotBlank() && text.toByteArray(Charsets.UTF_8).size <= BOOT_NAME_MAX_BYTES &&
@@ -962,6 +968,7 @@ private fun BootMenuContent(menu: BootMenu, busy: Boolean, actions: Actions) {
             { BootTimeoutCard(menu.timeout, busy, actions) },
             { BootOptionsCard(menu, busy, actions) },
             { BootTextSizeCard(menu, busy, actions) },
+            { BootKernelOptionsCard(menu, busy, actions) },
         ))
     }
     ContentCard(title = stringResource(R.string.boot_entries_section), icon = Icons.Rounded.Computer, accent = Accent.SECONDARY) {
@@ -1007,6 +1014,35 @@ private fun BootTextSizeCard(menu: BootMenu, busy: Boolean, actions: Actions) {
         ) { actions.setBootTextSize(BOOT_TEXT_SIZES[it].first) }
         SwitchRow(stringResource(R.string.boot_theme_title), stringResource(if (menu.canTheme) R.string.boot_theme_body else R.string.boot_theme_unavailable),
             menu.isThemed && menu.canTheme, !busy && menu.canTheme, actions.setBootTheme)
+    }
+}
+
+/** The person's own kernel options: pc-installd adds them to every LineageOS start, so updates keep them. */
+@Composable
+private fun BootKernelOptionsCard(menu: BootMenu, busy: Boolean, actions: Actions) {
+    var options by remember(menu.bootOptions) { mutableStateOf(menu.bootOptions) }
+    val isValid = isValidBootOptions(options)
+    val isChanged = options.trim().split(' ').filter { it.isNotEmpty() }.joinToString(" ") != menu.bootOptions
+    ContentCard(
+        title = stringResource(R.string.boot_kernel_options_section),
+        subtitle = stringResource(R.string.boot_kernel_options_body),
+        icon = Icons.Rounded.Tune,
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            OutlinedTextField(
+                value = options, onValueChange = { options = it.replace('\n', ' ').take(BOOT_OPTIONS_MAX) },
+                singleLine = true, isError = !isValid, enabled = !busy,
+                label = { Text(stringResource(R.string.boot_kernel_options_label)) },
+                supportingText = {
+                    Text(stringResource(R.string.boot_params_invalid).takeIf { !isValid }
+                        ?: stringResource(R.string.boot_kernel_options_hint))
+                },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            FilledTonalButton(onClick = { actions.setBootOptions(options.trim()) }, enabled = !busy && isValid && isChanged) {
+                Text(stringResource(R.string.boot_save))
+            }
+        }
     }
 }
 

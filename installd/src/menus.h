@@ -28,6 +28,7 @@ struct menu_settings {
 	int tweak_count;
 	char order[MAX_ORDER][MENU_KEY_MAX]; /* the menu order the person chose; entries not listed follow, as before */
 	int order_count;
+	char options[BOOT_OPTIONS_MAX]; /* the person's own kernel options for every LineageOS start (grubcfg.h) */
 };
 
 /* An install's entry as its file in entries/ holds it. */
@@ -54,6 +55,9 @@ struct menu_target {
 	unsigned caps;     /* GRUB_CAP_* of the GRUB on the ESP (bootfiles.h); ignored for BIOS */
 	int display_size;  /* short side of the panel in pixels, 0 when unknown (display.h) */
 };
+/* Before writing, a grub.cfg changed by hand since pc-installd wrote it (its last line, "# pc-installd sum <hash>",
+ * no longer matches; or a grub.cfg from before that line) gives its extra kernel options on the installs' own entries
+ * to boot-menu.conf options=, once: the grub.cfg written next carries them and a matching sum. */
 int rebuild_menu_with(const char *dir, const char *others, const char *default_id, const struct menu_target *t);
 /* Whether GRUB can save the last choice on this file system type (see fsprobe.h): ext4 and vfat only. */
 int is_env_fs(const char *fs);
@@ -74,6 +78,9 @@ void apply_entry_move(struct menu_settings *s, const char *const *keys, int coun
 const struct entry_tweak *find_entry_tweak(const struct menu_settings *s, const char *key);
 /* Sets what is not NULL (empty clears it); a tweak left empty goes away. -1 when the table is full. */
 int apply_entry_tweak(struct menu_settings *s, const char *key, const char *title, const char *params);
+/* The person's own kernel options, with the spaces tidied (empty clears them). -1 when they are not valid
+ * (is_valid_boot_options), and the settings stay as they were. */
+int apply_boot_options(struct menu_settings *s, const char *text);
 /* A copy of the install entry base: the key it gets (copy-N) is written to key. -1 when the table is full. */
 int apply_entry_copy(struct menu_settings *s, const char *base, const char *title, const char *params, char *key,
 		     size_t cap);

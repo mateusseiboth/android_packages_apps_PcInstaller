@@ -166,13 +166,48 @@ static void save_fallback_menu_for(const char *dir)
 		save_fallback_menu(esp);
 }
 
+/* ---- telling our grub.cfg from one changed by hand ------------------------------------- */
+
+#define SUM_MARK "# pc-installd sum "
+#define SUM_LINE_MAX 64
+
+/* FNV-1a, as build_other_key. */
+static unsigned long long hash_text(const char *text, size_t n)
+{
+	unsigned long long hash = 0xcbf29ce484222325ULL;
+	for (size_t i = 0; i < n; i++)
+		hash = (hash ^ (unsigned char)text[i]) * 0x100000001b3ULL;
+	return hash;
+}
+
+/* The last line: the hash of everything above it. */
+static int stamp_menu(char *menu, size_t cap)
+{
+	size_t n = strlen(menu);
+	int len = snprintf(menu + n, cap - n, SUM_MARK "%016llx\n", hash_text(menu, n));
+	return len < 0 || (size_t)len >= cap - n ? -1 : 0;
+}
+
+/* The menu ends with the line stamp_menu wrote for exactly what is above it. */
+static int is_stamped_menu(const char *text)
+{
+	size_t n = strlen(text), line = strlen(SUM_MARK) + 17;
+	const char *mark = n >= line ? text + n - line : NULL;
+	char expected[SUM_LINE_MAX];
+	if (!mark || (mark > text && mark[-1] != '\n'))
+		return 0;
+	snprintf(expected, sizeof expected, SUM_MARK "%016llx\n", hash_text(text, (size_t)(mark - text)));
+	return !strcmp(mark, expected);
+}
+
 static int save_menu(const char *dir, const char *const *entries, int count, const char *others,
 		     const struct menu_choice *choice, int is_efi)
 {
 	char path[PATH_MAX], *menu = malloc(MENU_MAX);
 	struct menu_params m = { entries, count, others, "", is_efi };
 	snprintf(path, sizeof path, "%s/grub.cfg", dir);
-	int failed = !menu || build_chosen_menu(menu, MENU_MAX, &m, choice) || save_text_file(path, menu);
+	int failed = !menu || build_chosen_menu(menu, MENU_MAX - SUM_LINE_MAX, &m, choice) ||
+		     stamp_menu(menu, MENU_MAX) || save_text_file(path, menu);
 	free(menu);
 	if (!failed && is_efi)
 		save_fallback_menu_for(dir);
@@ -203,6 +238,17 @@ static int is_checked(const char *const *checked, int count, const char *id)
 	return 0;
 }
 
+/* An entry as the menu shows it: the person's own options on every start of the system, then the entry's tweak. */
+static int build_person_entry(char *out, const char *text, const struct menu_settings *settings,
+			      const struct entry_tweak *t, const char *as_key, unsigned lines, int keep_rest)
+{
+	char *optioned = malloc(ENTRY_MAX);
+	int failed = !optioned || build_optioned_entry(optioned, ENTRY_MAX, text, settings->options) ||
+		     build_tweaked_entry(out, ENTRY_MAX, optioned, t, as_key, lines, keep_rest);
+	free(optioned);
+	return failed ? -1 : 0;
+}
+
 /* The install's entries with the person's titles and arguments, and a copy of each entry they added. */
 static int build_tweaked_entries(const char *texts, char ids[][64], int count, const struct menu_settings *settings,
 				 const char *const *checked, int checked_count, char *out)
@@ -215,7 +261,7 @@ static int build_tweaked_entries(const char *texts, char ids[][64], int count, c
 		const struct entry_tweak *t = find_entry_tweak(settings, key);
 		static const struct entry_tweak none;
 		unsigned lines = find_remember_lines(settings) | (is_checked(checked, checked_count, ids[i]) ? TWEAK_TRIES : 0);
-		failed |= build_tweaked_entry(text, ENTRY_MAX, texts + (size_t)i * ENTRY_MAX, t ? t : &none, NULL, lines, 1);
+		failed |= build_person_entry(text, texts + (size_t)i * ENTRY_MAX, settings, t ? t : &none, NULL, lines, 1);
 	}
 	return failed;
 }
@@ -236,7 +282,7 @@ static int build_copies(const char *dir, const struct menu_settings *settings, c
 		const struct entry_tweak *t = &settings->tweaks[i];
 		if (!*t->base || is_hidden_entry(settings, t->key) || read_copy_base(dir, t, base, ENTRY_MAX))
 			continue;
-		failed = build_tweaked_entry(copy, ENTRY_MAX, base, t, t->key, find_remember_lines(settings), 0) ||
+		failed = build_person_entry(copy, base, settings, t, t->key, find_remember_lines(settings), 0) ||
 			 strlen(copy) + 2 >= cap - used;
 		used += failed ? 0 : (size_t)snprintf(out + used, cap - used, "%s\n", copy);
 	}
@@ -335,6 +381,32 @@ static int pick_menu_text_size(const struct menu_settings *s, const struct menu_
 	return pick_text_size(s->text_size, t->display_size, t->caps);
 }
 
+/* The install's own entry and its previous system: the blocks that get the person's options. */
+static void find_install_hand_options(const char *menu, const char *entry, const char *id, struct menu_settings *s)
+{
+	char key[MENU_KEY_MAX + 64], previous[MENU_KEY_MAX + 80];
+	build_install_key(key, sizeof key, id);
+	snprintf(previous, sizeof previous, "%s" PREVIOUS_KEY_SUFFIX, key);
+	const struct entry_tweak *t = find_entry_tweak(s, key);
+	const char *known = t ? t->params : "";
+	find_hand_options(menu, entry, key, known, s->options, sizeof s->options);
+	find_hand_options(menu, entry, previous, known, s->options, sizeof s->options);
+}
+
+/* Options typed into grub.cfg by hand move to boot-menu.conf before it is written again (menus.h). The stamp tells
+ * a grub.cfg we wrote, so options the person clears on the startup menu page do not come back from it. */
+static int keep_hand_options(const char *dir, const char *texts, char ids[][64], int count, struct menu_settings *s)
+{
+	char path[PATH_MAX], before[BOOT_OPTIONS_MAX], *menu = malloc(MENU_MAX);
+	snprintf(path, sizeof path, "%s/grub.cfg", dir);
+	snprintf(before, sizeof before, "%s", s->options);
+	if (menu && !read_lines(path, menu, MENU_MAX) && !is_stamped_menu(menu))
+		for (int i = 0; i < count; i++)
+			find_install_hand_options(menu, texts + (size_t)i * ENTRY_MAX, ids[i], s);
+	free(menu);
+	return strcmp(before, s->options) ? save_menu_settings(dir, s) : 0;
+}
+
 int rebuild_menu_with(const char *dir, const char *others, const char *default_id, const struct menu_target *t)
 {
 	int is_efi = t->is_efi, can_remember = t->can_remember;
@@ -348,14 +420,17 @@ int rebuild_menu_with(const char *dir, const char *others, const char *default_i
 	int count = 0, total = 0, checked_count = 0, failed = !settings || !texts || !copies || !extra;
 	if (!failed) {
 		read_menu_settings(dir, settings);
-		settings->is_remembered = settings->is_remembered && can_remember;
 		count = keep_visible(ids, list_entry_ids(dir, ids, MAX_ENTRIES), settings);
 	}
 	char *tweaked = texts ? texts + (size_t)MAX_ENTRIES * ENTRY_MAX : NULL;
 	for (int i = 0; !failed && i < count; i++)
 		failed = read_entry(dir, ids[i], texts + (size_t)i * ENTRY_MAX, ENTRY_MAX);
-	if (!failed)
+	/* Saved as the person made them: what reaches grub.cfg below also depends on this GRUB. */
+	failed = failed || keep_hand_options(dir, texts, ids, count, settings);
+	if (!failed) {
+		settings->is_remembered = settings->is_remembered && can_remember;
 		checked_count = find_checked(texts, ids, count, can_remember, checked);
+	}
 	failed = failed || build_tweaked_entries(texts, ids, count, settings, checked, checked_count, tweaked) ||
 		 build_copies(dir, settings, copies, COPIES_MAX);
 	if (!failed) {
@@ -460,6 +535,29 @@ static void read_text_size(struct menu_settings *s, const char *value)
 }
 
 static void read_theme(struct menu_settings *s, const char *value) { s->is_theme_off = !strcmp(value, "0"); }
+
+/* One space between options, none around them. */
+static void tidy_spaces(char *out, size_t cap, const char *text)
+{
+	size_t used = 0;
+	for (const char *p = text + strspn(text, " "); *p && used + 1 < cap; p++)
+		if (*p != ' ' || (p[1] && p[1] != ' '))
+			out[used++] = *p;
+	out[used] = 0;
+}
+
+int apply_boot_options(struct menu_settings *s, const char *text)
+{
+	char tidy[BOOT_OPTIONS_MAX * 2];
+	tidy_spaces(tidy, sizeof tidy, text);
+	if (!is_valid_boot_options(tidy))
+		return -1;
+	memcpy(s->options, tidy, strlen(tidy) + 1);
+	return 0;
+}
+
+/* A hand-edited line GRUB could not read is left out. */
+static void read_options(struct menu_settings *s, const char *value) { apply_boot_options(s, value); }
 
 /* ---- the entries the person changed ---------------------------------------------------- */
 
@@ -611,7 +709,7 @@ static const struct {
 	{ "timeout", read_timeout },   { "default", read_default }, { "hidden", read_hidden },
 	{ "menu", read_menu_style },   { "remember", read_remember }, { "title", read_title },
 	{ "params", read_params },     { "copy", read_copy },     { "text_size", read_text_size },
-	{ "theme", read_theme },
+	{ "theme", read_theme },       { "options", read_options },
 };
 
 static void read_setting(struct menu_settings *s, char *line)
@@ -667,7 +765,7 @@ static void save_tweak_lines(char *text, size_t cap, size_t *used, const struct 
 int save_menu_settings(const char *dir, const struct menu_settings *s)
 {
 	char path[PATH_MAX];
-	size_t cap = 1024 + (size_t)MAX_HIDDEN * (MENU_KEY_MAX + 16) + (size_t)MAX_TWEAKS * 512 + (size_t)MAX_ORDER * (MENU_KEY_MAX + 8), used = 0;
+	size_t cap = 1024 + BOOT_OPTIONS_MAX + (size_t)MAX_HIDDEN * (MENU_KEY_MAX + 16) + (size_t)MAX_TWEAKS * 512 + (size_t)MAX_ORDER * (MENU_KEY_MAX + 8), used = 0;
 	char *text = malloc(cap);
 	if (!text)
 		return -1;
@@ -683,6 +781,8 @@ int save_menu_settings(const char *dir, const struct menu_settings *s)
 		append_text(text, cap, &used, "text_size=%d\n", s->text_size);
 	if (s->is_theme_off)
 		append_text(text, cap, &used, "theme=0\n");
+	if (*s->options)
+		append_text(text, cap, &used, "options=%s\n", s->options);
 	for (int i = 0; i < s->tweak_count; i++)
 		save_tweak_lines(text, cap, &used, &s->tweaks[i]);
 	for (int i = 0; i < s->order_count; i++)

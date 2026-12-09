@@ -202,6 +202,8 @@ data class BootMenu(
     val isThemed: Boolean = true,
     /** Some ESP's GRUB has the theme built in; false: there is nothing to switch yet. */
     val canTheme: Boolean = false,
+    /** The person's own kernel options for every LineageOS start; updates keep them (boot-menu.conf options=). */
+    val bootOptions: String = "",
 )
 
 /** The daemon's error codes (README, "Errors"), plus the client's own. */
