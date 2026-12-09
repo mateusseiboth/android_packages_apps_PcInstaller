@@ -19,6 +19,23 @@
 #define BLOCKLIST_SIZE 12
 #define CORE_SEGMENT 0x0820
 #define SECTOR 512
+#define UNUSED_GAP_END 2048 /* 1 MiB: what partitioning tools leave before the first partition */
+
+static int is_zero_bytes(const uint8_t *p, size_t n)
+{
+	while (n--)
+		if (p[n])
+			return 0;
+	return 1;
+}
+
+static uint64_t read_le(const uint8_t *p, size_t n)
+{
+	uint64_t v = 0;
+	while (n--)
+		v = v << 8 | p[n];
+	return v;
+}
 
 /* ---- where core.img goes -------------------------------------------------------------- */
 
@@ -42,9 +59,11 @@ static int place_in_bios_boot_partition(const struct part_table *t, uint64_t sec
 }
 
 /* Sector 0 holds the MBR; on GPT, the header and entries run up to first_usable. */
+static uint64_t find_gap_start(const struct part_table *t) { return t->is_gpt ? t->first_usable : 1; }
+
 static int place_in_gap(const struct part_table *t, uint64_t sectors, uint64_t *start)
 {
-	uint64_t gap_start = t->is_gpt ? t->first_usable : 1;
+	uint64_t gap_start = find_gap_start(t);
 	uint64_t first = find_first_start(t);
 	if (!gap_start || first == UINT64_MAX || first < gap_start || first - gap_start < sectors)
 		return -1;
@@ -64,6 +83,38 @@ int find_core_place(const struct part_table *t, unsigned lbs, uint64_t sectors, 
 		if (!PLACES[i](t, sectors, start))
 			return 0;
 	return -1;
+}
+
+static int is_zero_range(int fd, uint64_t lba, uint64_t sectors)
+{
+	uint8_t buf[SECTOR];
+	for (uint64_t i = 0; i < sectors; i++)
+		if (pread(fd, buf, SECTOR, (off_t)((lba + i) * SECTOR)) != SECTOR || !is_zero_bytes(buf, SECTOR))
+			return 0;
+	return 1;
+}
+
+/* Nothing written from the gap's start to the first partition, or to 1 MiB when that partition starts later. */
+static int is_gap_unused(const char *disk, const struct part_table *t, uint64_t sectors)
+{
+	uint64_t start = find_gap_start(t), first = find_first_start(t);
+	uint64_t end = start + sectors > UNUSED_GAP_END ? start + sectors : UNUSED_GAP_END;
+	end = end < first ? end : first;
+	int fd = open(disk, O_RDONLY | O_CLOEXEC);
+	int is_unused = fd >= 0 && is_zero_range(fd, start, end - start);
+	if (fd >= 0)
+		close(fd);
+	return is_unused;
+}
+
+int find_unused_core_place(const char *disk, const struct part_table *t, unsigned lbs, uint64_t sectors,
+			   uint64_t *start)
+{
+	if (lbs != SECTOR)
+		return -1;
+	if (!place_in_bios_boot_partition(t, sectors, start))
+		return 0;
+	return place_in_gap(t, sectors, start) || !is_gap_unused(disk, t, sectors) ? -1 : 0;
 }
 
 /* ---- patching ------------------------------------------------------------------------- */
@@ -121,6 +172,27 @@ static int is_grub_boot_code(const uint8_t old[512], const uint8_t boot[512])
 	       !memcmp(old + BOOT_DRIVE_CHECK + 2, boot + BOOT_DRIVE_CHECK + 2, BOOT_DISK_ID - BOOT_DRIVE_CHECK - 2);
 }
 
+enum boot_code read_boot_code(const uint8_t sector[512], const uint8_t boot[512])
+{
+	if (is_zero_bytes(sector, BOOT_DISK_ID))
+		return BOOT_CODE_NONE;
+	return is_grub_boot_code(sector, boot) ? BOOT_CODE_GRUB : BOOT_CODE_OTHER;
+}
+
+int read_boot_sectors(const char *disk, const char *boot_img, uint8_t sector[512], uint8_t boot[512])
+{
+	size_t len = 0;
+	uint8_t *img = read_whole(boot_img, &len);
+	int fd = open(disk, O_RDONLY | O_CLOEXEC);
+	int failed = !img || len != SECTOR || fd < 0 || pread(fd, sector, SECTOR, 0) != SECTOR;
+	if (!failed)
+		memcpy(boot, img, SECTOR);
+	if (fd >= 0)
+		close(fd);
+	free(img);
+	return failed ? -1 : 0;
+}
+
 static int save_backup(const uint8_t old[512], const uint8_t boot[512], const char *backup)
 {
 	if (is_file(backup) || is_grub_boot_code(old, boot))
@@ -161,17 +233,47 @@ int write_bios_boot(const char *disk, const char *boot_img, const char *core_img
 	return failed ? -1 : 0;
 }
 
+static int is_in_gap(int fd, uint64_t lba, uint64_t sectors)
+{
+	static uint8_t head[PARTTABLE_HEAD_BYTES];
+	struct part_table t;
+	if (pread(fd, head, sizeof head, 0) != (ssize_t)sizeof head || parse_part_table(head, sizeof head, SECTOR, &t))
+		return 0;
+	uint64_t first = find_first_start(&t);
+	return lba >= find_gap_start(&t) && first != UINT64_MAX && lba + sectors <= first;
+}
+
+/* The core image the boot code at old pointed at, by its own block list; only in the gap, never in a partition. */
+static void clear_core_in_gap(int fd, const uint8_t old[512])
+{
+	uint8_t core[SECTOR], zero[SECTOR] = { 0 };
+	uint64_t lba = read_le(old + BOOT_KERNEL_SECTOR, 8);
+	if (pread(fd, core, SECTOR, (off_t)(lba * SECTOR)) != SECTOR || read_le(core + BLOCKLIST, 8) != lba + 1 ||
+	    read_le(core + BLOCKLIST + 10, 2) != CORE_SEGMENT)
+		return;
+	uint64_t sectors = read_le(core + BLOCKLIST + 8, 2) + 1;
+	if (!is_in_gap(fd, lba, sectors))
+		return;
+	for (uint64_t i = 0; i < sectors; i++)
+		if (pwrite(fd, zero, SECTOR, (off_t)((lba + i) * SECTOR)) != SECTOR)
+			return;
+	fsync(fd);
+}
+
 /* Only the boot code: the partition table may have changed since. */
 int restore_bios_boot(const char *disk, const char *backup)
 {
 	size_t len = 0;
-	uint8_t *saved = read_whole(backup, &len), now[SECTOR];
+	uint8_t *saved = read_whole(backup, &len), now[SECTOR], old[SECTOR];
 	int fd = open(disk, O_RDWR | O_CLOEXEC);
 	int failed = !saved || fd < 0 || pread(fd, now, SECTOR, 0) != SECTOR;
 	if (!failed) {
+		memcpy(old, now, SECTOR);
 		memcpy(now, saved, BOOT_DISK_ID);
 		failed = pwrite(fd, now, SECTOR, 0) != SECTOR || fsync(fd);
 	}
+	if (!failed)
+		clear_core_in_gap(fd, old);
 	if (fd >= 0)
 		close(fd);
 	free(saved);

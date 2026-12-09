@@ -4,6 +4,8 @@ service pc_installd /system_ext/bin/pc-installd
     group root system
     # Any user's system app connects (HSUM: user 10's gid is not system); pc-installd checks the uid.
     socket pc_installd stream 0666 root system
+    # Its notes (src/util.h log_line, e.g. why GRUB for BIOS was not added next to UEFI) go to dmesg.
+    stdio_to_kmsg
     disabled
     oneshot
 

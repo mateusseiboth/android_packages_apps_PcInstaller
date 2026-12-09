@@ -442,9 +442,119 @@ static const char *setup_bios_boot(struct run *r)
 	return NULL;
 }
 
+/* ---- UEFI and BIOS: GRUB for BIOS next to the UEFI one (#237) --------------------------- */
+
+/* Firmware that lists the UEFI entry but cannot read the disk in UEFI (SATA in ATA mode) starts the same install in
+ * Legacy mode. Only where nothing else is in the way; any doubt leaves the disk's first sectors as they are. */
+struct bios_check {
+	struct part_table t;
+	uint8_t sector[512], boot[512];
+	uint64_t start;
+};
+
+static void build_bios_dir(const struct run *r, char *out, size_t cap) { build_in(out, cap, r->target, BIOS_DIR); }
+
+/* The kernel will not mount the target read-only for a scan while it is mounted here, so its menu comes from here. */
+static void add_target_bios_menu(struct run *r)
+{
+	char dir[PATH_MAX];
+	build_bios_dir(r, dir, sizeof dir);
+	if (r->target_mounted && is_dir(dir))
+		add_menu_place(&r->scan, r->job->target, 0);
+}
+
+/* GRUB's code in the first sector is ours when one of our BIOS menus is on that disk. */
+static int has_our_bios_menu(struct run *r)
+{
+	char dir[PATH_MAX];
+	build_bios_dir(r, dir, sizeof dir);
+	for (int i = 0; i < r->scan.place_count; i++)
+		if (!r->scan.places[i].is_efi && !strcmp(r->scan.places[i].part->disk, r->job->target->disk))
+			return 1;
+	return is_dir(dir);
+}
+
+static int is_on_removable_disk(struct run *r, struct bios_check *c)
+{
+	(void)c;
+	return is_removable_disk(r->job->env, r->job->target->disk);
+}
+
+static int is_not_gpt(struct run *r, struct bios_check *c)
+{
+	(void)r;
+	return !c->t.is_gpt;
+}
+
+static int has_foreign_boot_code(struct run *r, struct bios_check *c)
+{
+	enum boot_code code = read_boot_code(c->sector, c->boot);
+	return code == BOOT_CODE_OTHER || (code == BOOT_CODE_GRUB && !has_our_bios_menu(r));
+}
+
+/* Our own GRUB goes back where it is; otherwise the gap only while nothing is written in it. */
+static int has_no_core_place(struct run *r, struct bios_check *c)
+{
+	const char *name = r->job->target->disk;
+	char disk[PATH_MAX];
+	unsigned lbs = read_block_size(r->job->env, name);
+	uint64_t sectors = (r->job->src->sizes.core + 511) / 512;
+	build_device(disk, sizeof disk, r, name);
+	return read_boot_code(c->sector, c->boot) == BOOT_CODE_GRUB ? find_core_place(&c->t, lbs, sectors, &c->start) != 0
+		: find_unused_core_place(disk, &c->t, lbs, sectors, &c->start) != 0;
+}
+
+static const struct {
+	const char *reason;
+	int (*is_refused)(struct run *, struct bios_check *);
+} BIOS_NEXT_TO_UEFI_RULES[] = {
+	{ "the disk is removable", is_on_removable_disk },
+	{ "the disk is not GPT", is_not_gpt },
+	{ "another system's boot code is in the first sector", has_foreign_boot_code },
+	{ "no BIOS boot partition and no unused gap before the first partition", has_no_core_place },
+};
+
+static const char *find_bios_refusal(struct run *r, struct bios_check *c)
+{
+	const char *name = r->job->target->disk;
+	char disk[PATH_MAX];
+	build_device(disk, sizeof disk, r, name);
+	if (read_part_table(r->job->env, name, &c->t) ||
+	    read_boot_sectors(disk, in_source(r, "grub-pc/boot.img"), c->sector, c->boot))
+		return "the disk or boot.img cannot be read";
+	for (size_t i = 0; i < sizeof BIOS_NEXT_TO_UEFI_RULES / sizeof *BIOS_NEXT_TO_UEFI_RULES; i++)
+		if (BIOS_NEXT_TO_UEFI_RULES[i].is_refused(r, c))
+			return BIOS_NEXT_TO_UEFI_RULES[i].reason;
+	return NULL;
+}
+
+/* Never fails the install: the UEFI boot is already in place. */
+static void save_bios_next_to_uefi(struct run *r)
+{
+	struct bios_check c;
+	char dir[PATH_MAX];
+	build_bios_dir(r, dir, sizeof dir);
+	int had_menu = is_dir(dir);
+	const char *reason = find_bios_refusal(r, &c);
+	reason = reason || !save_bios_loader(r, c.start) ? reason : "writing it failed";
+	if (reason && !had_menu)
+		remove_tree(dir);
+	log_line("BIOS boot next to UEFI on %s: %s (core.img sector %llu)", r->job->target->disk,
+		 reason ? reason : "added", reason ? 0ULL : (unsigned long long)c.start);
+	add_target_bios_menu(r);
+}
+
+static const char *setup_efi_and_bios_boot(struct run *r)
+{
+	const char *error = setup_efi_boot(r);
+	if (!error)
+		save_bios_next_to_uefi(r);
+	return error;
+}
+
 static const char *step_boot(struct run *r)
 {
-	static const char *(*const SETUPS[])(struct run *) = { setup_bios_boot, setup_efi_boot };
+	static const char *(*const SETUPS[])(struct run *) = { setup_bios_boot, setup_efi_and_bios_boot };
 	if (save_id_file(r))
 		return "io_error";
 	scan_machine_with(r->job->env, r->job->ops, r->job->parts, r->job->count, r->job->running_part, &r->scan);
@@ -605,6 +715,7 @@ static const char *step_unregister(struct run *r)
 	if (!*r->removed_id)
 		return NULL;
 	scan_machine_with(r->job->env, r->job->ops, r->job->parts, r->job->count, r->job->running_part, &r->scan);
+	add_target_bios_menu(r);
 	if (drop_menu_entry(r->job->env, r->job->ops, &r->scan, r->removed_id))
 		return "menu_failed";
 	return remove_efi_entry(r);

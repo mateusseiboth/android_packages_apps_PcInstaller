@@ -64,6 +64,38 @@ static void probe_partition(const struct sys_env *env, struct partition *p)
 	snprintf(p->uuid, sizeof p->uuid, "%s", fs.uuid);
 }
 
+static int is_removable_media(const struct sys_env *env, const char *disk)
+{
+	char path[PATH_MAX];
+	unsigned long long v = 0;
+	build_sys_path(path, sizeof path, env, disk, "removable");
+	return !read_u64(path, &v) && v == 1;
+}
+
+/* USB drives often report fixed media; the bus shows in the device's sysfs path. */
+static int is_on_usb(const struct sys_env *env, const char *disk)
+{
+	char path[PATH_MAX], real[PATH_MAX];
+	build_sys_path(path, sizeof path, env, disk, "");
+	return realpath(path, real) && strstr(real, "/usb") != NULL;
+}
+
+static int is_sd_card(const struct sys_env *env, const char *disk)
+{
+	char path[PATH_MAX], type[16];
+	build_sys_path(path, sizeof path, env, disk, "device/type");
+	return !read_text(path, type, sizeof type) && !strcmp(type, "SD");
+}
+
+int is_removable_disk(const struct sys_env *env, const char *disk)
+{
+	static int (*const SIGNS[])(const struct sys_env *, const char *) = { is_removable_media, is_on_usb, is_sd_card };
+	for (size_t i = 0; i < sizeof SIGNS / sizeof *SIGNS; i++)
+		if (SIGNS[i](env, disk))
+			return 1;
+	return 0;
+}
+
 unsigned read_block_size(const struct sys_env *env, const char *disk)
 {
 	char path[PATH_MAX];
