@@ -27,6 +27,11 @@ the device tree only adds both to `PRODUCT_PACKAGES`.
     a partition (`esp_no_space` when no gap of 260 MiB fits). A disk with an MBR table still needs Legacy mode.
   - **Keep the settings:** a checkbox on the install screen (on by default, live installs only). See "Keep the
     settings" below.
+- **Window:** a centered, adaptive container (`ui/components/Shell.kt`): a step rail on the left (Welcome, Disk,
+  Options, Review, Install) on wide windows, the same steps as a header with a progress bar on narrow ones. Disks
+  are cards with a size bar of their partitions; Back is bottom left and the main action bottom right; Esc goes
+  back, Enter does the main action, arrows and Tab move the focus. Screens slide on the step direction (about
+  300 ms) and stand still when the animator scale is 0. Same look and colors as Files and Disks.
 - **Installed system:** the app is "System updates" (launcher, and Settings > System > "System update") and
   opens on its updates screen, under a line naming the installed system by its build date and edition
   ("Installed system: Nov 27, 2026, edition with Google services."). Package format and daemon side:

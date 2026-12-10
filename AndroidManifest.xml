@@ -18,7 +18,14 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:configChanges="density|fontScale|keyboard|keyboardHidden|layoutDirection|locale|navigation|orientation|screenLayout|screenSize|smallestScreenSize|uiMode" />
+            android:configChanges="density|fontScale|keyboard|keyboardHidden|layoutDirection|locale|navigation|orientation|screenLayout|screenSize|smallestScreenSize|uiMode">
+            <!-- A window of a PC: roomy to start with, never smaller than the step rail and a page need. -->
+            <layout
+                android:defaultWidth="1040dp"
+                android:defaultHeight="720dp"
+                android:minWidth="480dp"
+                android:minHeight="360dp" />
+        </activity>
 
         <!-- The launcher entry: "Install" on the live ISO, "System updates" once installed
              (LauncherEntry picks one at boot). -->
