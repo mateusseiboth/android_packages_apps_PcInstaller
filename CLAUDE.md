@@ -33,3 +33,10 @@
 - GRUB for BIOS next to UEFI (#237, README): a UEFI install adds it only through `BIOS_NEXT_TO_UEFI_RULES`
   (`install.c`); it never fails the install and never touches another system's boot code or a used gap.
 - Commits: no AI attribution lines.
+- Disks (`DiskPreparation`, core): formatting an empty disk and creating an ESP go through pc-disksd only (`DisksClient`);
+  the app re-reads the disks right before writing and refuses a disk that is not empty or is the live drive. Never write a
+  partition table from the app or from pc-installd for this.
+- Keep the settings: INSTALL's `keep_settings`/`carry0..6` are validated in `installd/src/carry.c`; writing them never
+  fails an install (log only). The keys of `carry.conf` are a contract with the first-start setup (README, "Keep the settings").
+- A live drive is never a target: `ensure_source` (server.c) retries a failed look, `disks.c` marks any partition with
+  `lineage/install-live.id`. Do not cache a failed look again.
