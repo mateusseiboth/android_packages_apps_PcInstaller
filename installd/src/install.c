@@ -306,6 +306,26 @@ static const struct {
 	int (*write)(struct run *);
 } DATA_WRITERS[] = { { "image", write_data_image }, { "folder", write_data_folder }, { "keep", keep_data } };
 
+/* A userdata/ folder holds encrypted files only on ext4, and only once the partition has the encrypt feature. The
+ * feature is switched on with the partition unmounted (tune2fs writes the superblock the kernel keeps in memory
+ * while it is mounted), then the partition is mounted again for the steps that follow. */
+static int enable_folder_encryption(struct run *r)
+{
+	char dev[PATH_MAX];
+	build_device(dev, sizeof dev, r, r->job->target->name);
+	if (r->job->ops->umount(r->job->env, r->target))
+		return -1;
+	r->target_mounted = 0;
+	int failed = r->job->ops->enable_encrypt(r->job->env, dev);
+	return mount_at(r, r->job->target->name, r->target, r->job->target->fs, &r->target_mounted) || failed ? -1 : 0;
+}
+
+static int is_encryptable_data(const struct run *r)
+{
+	return !strcmp(r->job->req.data_form, "image") ||
+	       (!strcmp(r->job->req.data_form, "folder") && !strcmp(r->job->target->fs, "ext4"));
+}
+
 /* The person's choice to encrypt new data: pc-init exposes metadata/ as /metadata and pc-crypto.sh reads the marker
  * there. Without it new data stays unencrypted; data already encrypted stays so either way. */
 static int write_encrypt_marker(struct run *r)
@@ -313,10 +333,12 @@ static int write_encrypt_marker(struct run *r)
 	const char *dir = in_folder(r, "metadata");
 	char marker[PATH_MAX];
 	snprintf(marker, sizeof marker, "%s/%s", dir, ENCRYPT_MARKER);
-	/* Only the data image is made to hold encrypted files; a folder sits on a file system the installer did not
-	 * make, so a marker left by an earlier install is removed for it. */
-	if (!r->job->req.encrypt || strcmp(r->job->req.data_form, "image"))
+	/* The data image is made to hold encrypted files and an ext4 partition is given the feature; any other file
+	 * system cannot, so a marker left by an earlier install is removed for it. */
+	if (!r->job->req.encrypt || !is_encryptable_data(r))
 		return unlink(marker) && errno != ENOENT ? -1 : 0;
+	if (!strcmp(r->job->req.data_form, "folder") && enable_folder_encryption(r))
+		return -1;
 	if (mkdir(dir, 0755) && errno != EEXIST)
 		return -1;
 	int fd = open(marker, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);

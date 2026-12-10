@@ -14,6 +14,7 @@ struct sys_env {
 	const char *cmdline;   /* /proc/cmdline */
 	const char *mke2fs;    /* /system/bin/mke2fs */
 	const char *build_prop; /* /system/build.prop of the running system */
+	const char *tune2fs;    /* /system/bin/tune2fs */
 };
 
 struct sys_ops {
@@ -28,6 +29,8 @@ struct sys_ops {
 	int (*mount_efivars)(const struct sys_env *env);
 	/* Random bytes from the kernel (the MOK password). */
 	int (*fill_random)(const struct sys_env *env, void *buf, size_t len);
+	/* Turns on the ext4 encrypt feature of the (unmounted) partition dev; nothing is encrypted by it alone. */
+	int (*enable_encrypt)(const struct sys_env *env, const char *dev);
 };
 
 const struct sys_env *linux_sys_env(void);
