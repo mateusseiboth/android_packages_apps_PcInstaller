@@ -308,7 +308,6 @@
     <string name="stage_data">Your data</string>
     <string name="stage_boot">Startup</string>
     <string name="steps_title">Steps</string>
-    <string name="close">Close</string>
     <string name="done_close">Close</string>
     <string name="disk_unnamed">Disk %1$s</string>
     <string name="disk_live">Live drive</string>
@@ -351,7 +350,6 @@
     <string name="bar_used">Other files</string>
     <string name="bar_new">LineageOS</string>
     <string name="bar_free">Free</string>
-    <string name="progress_done_steps">Done</string>
     <string name="failed_details">Show details</string>
     <string name="failed_details_hide">Hide details</string>
     <string name="failed_code">Code: %1$s</string>

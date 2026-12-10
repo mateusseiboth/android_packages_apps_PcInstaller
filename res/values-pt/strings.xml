@@ -307,7 +307,6 @@
     <string name="stage_data">Seus dados</string>
     <string name="stage_boot">Inicialização</string>
     <string name="steps_title">Etapas</string>
-    <string name="close">Fechar</string>
     <string name="done_close">Fechar</string>
     <string name="disk_unnamed">Disco %1$s</string>
     <string name="disk_live">Pendrive do instalador</string>
@@ -350,7 +349,6 @@
     <string name="bar_used">Outros arquivos</string>
     <string name="bar_new">LineageOS</string>
     <string name="bar_free">Livre</string>
-    <string name="progress_done_steps">Concluído</string>
     <string name="failed_details">Mostrar detalhes</string>
     <string name="failed_details_hide">Ocultar detalhes</string>
     <string name="failed_code">Código: %1$s</string>
