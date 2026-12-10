@@ -113,7 +113,7 @@ the device tree only adds both to `PRODUCT_PACKAGES`.
 
 `data.img` is made with ext4's `encrypt` and `verity` features, which alone encrypt nothing. New data is encrypted
 (file-based encryption, each person's files protected by their PIN or password) only when the person turned on
-**Encrypt data** on the install screen (off by default, new data only): `INSTALL` then writes an empty
+**Encrypt data** on the install screen (off by default, new data in a data image only; a `userdata/` folder gets no switch): `INSTALL` then writes an empty
 `metadata/pc-encrypt` in the install folder, which the system reads at boot. A `userdata/` folder is
 encrypted only when the file system it sits on has the `encrypt` feature, and data kept from an earlier install
 stays as it was (see the device README, "Data encryption").

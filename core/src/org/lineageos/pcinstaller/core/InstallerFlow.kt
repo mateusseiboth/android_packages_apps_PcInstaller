@@ -67,7 +67,7 @@ data class FlowState(
     private fun isKeyEnrolled(): Boolean = update?.mokEnrolled ?: source!!.mokEnrolled
 
     /** An update from a USB drive rewrites the running install as it is; otherwise the user's choices. */
-    fun plan(): InstallPlan = update?.let { updatePlan() } ?: InstallPlan(selected!!.name, folder, system, data, dataSize, encrypt && data != DataForm.KEEP)
+    fun plan(): InstallPlan = update?.let { updatePlan() } ?: InstallPlan(selected!!.name, folder, system, data, dataSize, encrypt && data == DataForm.IMAGE)
 
     private fun updatePlan(): InstallPlan {
         val running = source!!.installed!!
@@ -265,7 +265,7 @@ object InstallerFlow {
 
     private fun onDataChosen(s: FlowState, form: DataForm): FlowState {
         if (form !in InstallRules.dataForms(s.selected!!, s.existing!!)) return s
-        return s.copy(data = form, error = null)
+        return s.copy(data = form, encrypt = s.encrypt && form == DataForm.IMAGE, error = null)
     }
 
     private fun onDataSizeChosen(s: FlowState, bytes: Long): FlowState {

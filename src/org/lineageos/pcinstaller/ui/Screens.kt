@@ -357,7 +357,9 @@ fun FormsScreen(state: FlowState, busy: Boolean, actions: Actions) {
                 if (state.data == DataForm.IMAGE) DataSizeSlider(state, actions)
                 // Hidden until the boot with file-based encryption is fixed and tested (#184: an encrypted
                 // install boot-looped); state.encrypt stays false, so nothing asks pc-installd to encrypt.
-                if (ENCRYPT_OFFERED && state.data != DataForm.KEEP) {
+                // Only the data image is made able to hold encrypted files; a folder sits on whatever file system the
+                // partition has, so it gets no switch.
+                if (ENCRYPT_OFFERED && state.data == DataForm.IMAGE) {
                     SwitchRow(stringResource(R.string.data_encrypt), stringResource(R.string.data_encrypt_body),
                         state.encrypt, !busy, actions.chooseEncrypt)
                 }
