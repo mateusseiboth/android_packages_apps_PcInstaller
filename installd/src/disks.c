@@ -1,5 +1,6 @@
 #include "disks.h"
 
+#include <ctype.h>
 #include <dirent.h>
 #include <fcntl.h>
 #include <limits.h>
@@ -12,6 +13,7 @@
 #include "fsprobe.h"
 #include "parttable.h"
 #include "plan.h"
+#include "source.h"
 #include "util.h"
 
 static int is_candidate(const char *name)
@@ -125,6 +127,15 @@ static void read_esp_flag(const struct sys_env *env, struct partition *p)
 		p->is_esp |= t.entries[i].number == p->number && t.entries[i].is_esp;
 }
 
+/* A partition that holds a live system (install-live.id) is a live medium, whatever the kernel says about the one
+ * we booted from: it never is a target. */
+static int has_live_marker(const char *dir)
+{
+	char path[PATH_MAX + 64];
+	snprintf(path, sizeof path, "%s/" LIVE_FOLDER "/install-live.id", dir);
+	return is_file(path);
+}
+
 /* Mounting read-only is the one way to learn the free space of every file system we accept. */
 static void measure_free(const struct sys_env *env, const struct sys_ops *ops, struct partition *p)
 {
@@ -141,6 +152,7 @@ static void measure_free(const struct sys_env *env, const struct sys_ops *ops, s
 	}
 	p->cannot_mount = statvfs(dir, &st) != 0;
 	p->free = p->cannot_mount ? 0 : (unsigned long long)st.f_bavail * st.f_frsize;
+	p->is_source |= has_live_marker(dir);
 	ops->umount(env, dir);
 }
 
@@ -219,11 +231,21 @@ static int visit_block_devices(const struct sys_env *env, const struct sys_ops *
 	return count;
 }
 
+/* The live drive leaves with its medium: every partition on a disk that holds a live system is marked. */
+static void spread_live_marks(struct partition *parts, int count)
+{
+	for (int i = 0; i < count; i++)
+		if (parts[i].is_source)
+			apply_source_mark(parts, count, parts[i].disk);
+}
+
 /* Partitions first, then disks that have none of their own. */
 int find_partitions(const struct sys_env *env, const struct sys_ops *ops, struct partition *out, int max)
 {
 	int count = visit_block_devices(env, ops, visit_partition, out, 0, max);
-	return visit_block_devices(env, ops, visit_whole_disk, out, count, max);
+	count = visit_block_devices(env, ops, visit_whole_disk, out, count, max);
+	spread_live_marks(out, count);
+	return count;
 }
 
 const struct partition *find_partition(const struct partition *parts, int count, const char *name)
@@ -248,8 +270,22 @@ const struct partition *find_esp(const struct partition *parts, int count, const
 	return first;
 }
 
+/* nvme0n1p2 and sdb1 belong to nvme0n1 and sdb, even when the disk name was read some other way. */
+static int is_part_of(const char *name, const char *disk)
+{
+	size_t n = strlen(disk);
+	if (!n || strncmp(name, disk, n))
+		return 0;
+	int has_p = name[n] == 'p';
+	if (!has_p && isdigit((unsigned char)disk[n - 1]))
+		return 0;
+	const char *rest = name + n + has_p;
+	return *rest && strspn(rest, "0123456789") == strlen(rest);
+}
+
 void apply_source_mark(struct partition *parts, int count, const char *source)
 {
 	for (int i = 0; i < count; i++)
-		parts[i].is_source |= !strcmp(parts[i].name, source) || !strcmp(parts[i].disk, source);
+		parts[i].is_source |= !strcmp(parts[i].name, source) || !strcmp(parts[i].disk, source) ||
+				      is_part_of(parts[i].name, source);
 }

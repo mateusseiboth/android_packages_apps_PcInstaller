@@ -11,7 +11,9 @@ struct server {
 	const struct sys_env *env;
 	const struct sys_ops *ops;
 	struct live_source src;
-	int src_state; /* 0 not looked yet, 1 mounted, -1 missing */
+	int src_state; /* 0 not looked yet, 1 mounted, -1 missing (looked again on the next request, a few times) */
+	int src_found; /* the live drive was found behind /, mounted or not: its disk is never a target */
+	int src_tries; /* failed attempts so far */
 	struct running_install running;
 	int running_state; /* 0 not looked yet, 1 an installed system, -1 the live system */
 	struct partition parts[MAX_PARTITIONS];

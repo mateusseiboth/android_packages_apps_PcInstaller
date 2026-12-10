@@ -52,10 +52,19 @@ static void send_error(const struct request *q, const char *code)
 
 /* ---- shared state --------------------------------------------------------------------- */
 
+/* A drive that is slow to show up (a USB enclosure still spinning up) fails the first look: a failure is not
+ * kept, the next request looks again, a few times. */
+#define SOURCE_TRIES 8
+
 static int ensure_source(struct server *s)
 {
-	if (!s->src_state)
-		s->src_state = !find_live_source(s->env, s->ops, &s->src) && !mount_live_source(s->env, s->ops, &s->src) ? 1 : -1;
+	if (s->src_state > 0)
+		return 0;
+	if (s->src_tries >= SOURCE_TRIES)
+		return -1;
+	s->src_found = s->src_found || !find_live_source(s->env, s->ops, &s->src);
+	s->src_state = s->src_found && !mount_live_source(s->env, s->ops, &s->src) ? 1 : -1;
+	s->src_tries += s->src_state < 0;
 	return s->src_state > 0 ? 0 : -1;
 }
 
@@ -69,7 +78,9 @@ static int ensure_running(struct server *s)
 static void refresh_partitions(struct server *s)
 {
 	s->count = find_partitions(s->env, s->ops, s->parts, MAX_PARTITIONS);
-	if (!ensure_source(s))
+	ensure_source(s);
+	/* Found is enough: the live drive is never a target, even when it could not be mounted. */
+	if (s->src_found || s->src_state > 0)
 		apply_source_mark(s->parts, s->count, s->src.disk);
 }
 
@@ -419,6 +430,7 @@ static const char *handle_find_update(const struct request *q)
 	if (find_usb_source(s->env, s->ops, s->parts, s->count, s->running.part, &s->src))
 		return "no_update_source";
 	s->src_state = 1;
+	s->src_found = 1;
 	apply_source_mark(s->parts, s->count, s->src.disk);
 	if (read_source_build(s->env, s->ops, &s->src, &build))
 		return "source_missing";
