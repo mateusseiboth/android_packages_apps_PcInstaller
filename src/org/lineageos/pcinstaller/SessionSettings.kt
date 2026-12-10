@@ -47,7 +47,7 @@ object SessionSettings {
         val userId = UserHandle.myUserId()
         val info = ime.getCurrentInputMethodInfoAsUser(UserHandle.of(userId)) ?: return ""
         val subtype = ime.currentInputMethodSubtype
-        return InputDevice.getDeviceIds().mapNotNull { input.getInputDevice(it) }
+        return InputDevice.getDeviceIds().toList().mapNotNull { input.getInputDevice(it) }
             .filter { it.isFullKeyboard && !it.isVirtual }
             .mapNotNull { input.getKeyboardLayoutForInputDevice(it.identifier, userId, info, subtype) }
             .filter { it.selectionCriteria == KeyboardLayoutSelectionResult.LAYOUT_SELECTION_CRITERIA_USER }
