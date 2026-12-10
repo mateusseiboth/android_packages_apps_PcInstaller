@@ -355,8 +355,6 @@ fun FormsScreen(state: FlowState, busy: Boolean, actions: Actions) {
                         selected = state.data == form, allowed = form in dataForms) { actions.chooseData(form) }
                 }
                 if (state.data == DataForm.IMAGE) DataSizeSlider(state, actions)
-                // Hidden until the boot with file-based encryption is fixed and tested (#184: an encrypted
-                // install boot-looped); state.encrypt stays false, so nothing asks pc-installd to encrypt.
                 // Only the data image is made able to hold encrypted files; a folder sits on whatever file system the
                 // partition has, so it gets no switch.
                 if (ENCRYPT_OFFERED && state.data == DataForm.IMAGE) {
@@ -1231,6 +1229,6 @@ fun FailedScreen(state: FlowState, actions: Actions) {
     }
 }
 
-private const val ENCRYPT_OFFERED = false
+private const val ENCRYPT_OFFERED = true
 
 private const val REMEMBER_OFFERED = true
