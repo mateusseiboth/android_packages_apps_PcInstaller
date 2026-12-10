@@ -340,7 +340,8 @@ static int write_encrypt_marker(struct run *r)
 		return unlink(marker) && errno != ENOENT ? -1 : 0;
 	if (!strcmp(r->job->req.data_form, "folder") && enable_folder_encryption(r))
 		return -1;
-	if (mkdir(dir, 0755) && errno != EEXIST)
+	/* pc-installd runs with init's umask 077: without the chmod the folder was 0700, closed to aconfigd (#275). */
+	if ((mkdir(dir, 0755) && errno != EEXIST) || chmod(dir, 0755))
 		return -1;
 	int fd = open(marker, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
 	if (fd < 0)
