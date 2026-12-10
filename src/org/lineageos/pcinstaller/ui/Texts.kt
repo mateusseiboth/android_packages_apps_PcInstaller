@@ -36,6 +36,11 @@ object Texts {
         InstallError.COPY_FAILED to R.string.error_copy_failed,
         InstallError.DATA_FAILED to R.string.error_data_failed,
         InstallError.ESP_FAILED to R.string.error_esp_failed,
+        InstallError.ESP_NO_SPACE to R.string.error_esp_no_space,
+        InstallError.DISK_BUSY to R.string.error_disk_busy,
+        InstallError.DISK_NOT_EMPTY to R.string.error_disk_not_empty,
+        InstallError.FORMAT_DISK_FAILED to R.string.error_format_disk_failed,
+        InstallError.MOUNT_FAILED_GENERIC to R.string.error_mount_failed_generic,
         InstallError.EFI_FAILED to R.string.error_efi_failed,
         InstallError.IO_ERROR to R.string.error_io_error,
         InstallError.BOOT_FAILED to R.string.error_boot_failed,
@@ -84,6 +89,24 @@ object Texts {
         InstallStep.FINISH to R.string.step_finish,
     )
 
+    /** The short names of the steps in the install's step list. */
+    private val STAGES = mapOf(
+        InstallStep.PREPARE to R.string.stage_prepare,
+        InstallStep.KERNEL to R.string.stage_kernel,
+        InstallStep.SYSTEM to R.string.stage_system,
+        InstallStep.DATA to R.string.stage_data,
+        InstallStep.BOOT to R.string.stage_boot,
+    )
+
+    /** How a disk connects, as a person says it. */
+    private val TRANSPORTS = mapOf(
+        "nvme" to R.string.transport_nvme,
+        "sata" to R.string.transport_sata,
+        "usb" to R.string.transport_usb,
+        "mmc" to R.string.transport_mmc,
+        "virtio" to R.string.transport_virtio,
+    )
+
     private val SYSTEM_FORMS = mapOf(SystemForm.IMAGE to R.string.system_image, SystemForm.FOLDER to R.string.system_folder)
 
     private val DATA_FORMS = mapOf(
@@ -112,6 +135,10 @@ object Texts {
     fun error(error: InstallError): Int = ERRORS[error] ?: R.string.error_unknown
 
     fun step(step: InstallStep): Int = STEPS[step] ?: R.string.step_finish
+
+    fun stage(step: InstallStep): Int = STAGES.getValue(step)
+
+    fun transport(transport: String): Int = TRANSPORTS[transport] ?: R.string.transport_other
 
     fun system(form: SystemForm): Int = SYSTEM_FORMS.getValue(form)
 
