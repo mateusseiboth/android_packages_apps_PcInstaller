@@ -313,7 +313,9 @@ static int write_encrypt_marker(struct run *r)
 	const char *dir = in_folder(r, "metadata");
 	char marker[PATH_MAX];
 	snprintf(marker, sizeof marker, "%s/%s", dir, ENCRYPT_MARKER);
-	if (!r->job->req.encrypt)
+	/* Only the data image is made to hold encrypted files; a folder sits on a file system the installer did not
+	 * make, so a marker left by an earlier install is removed for it. */
+	if (!r->job->req.encrypt || strcmp(r->job->req.data_form, "image"))
 		return unlink(marker) && errno != ENOENT ? -1 : 0;
 	if (mkdir(dir, 0755) && errno != EEXIST)
 		return -1;
