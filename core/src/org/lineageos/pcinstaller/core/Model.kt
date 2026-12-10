@@ -50,6 +50,25 @@ data class Partition(
     val maxFile: Long,
 )
 
+/**
+ * A disk as the disk cards show it. isEmpty: not the live source, not read-only, optical or loop, big enough for an
+ * install, no partitions and no file system on the whole disk.
+ */
+data class DiskInfo(
+    val name: String,
+    val model: String,
+    val size: Long,
+    /** nvme, sata, usb, mmc, virtio or other. */
+    val transport: String,
+    val isRemovable: Boolean,
+    val isSource: Boolean,
+    /** gpt, mbr or none. */
+    val table: String,
+    val partitionCount: Int,
+    val hasEsp: Boolean,
+    val isEmpty: Boolean,
+)
+
 /** What <partition>/<folder> already holds. */
 data class InstallState(val hasSystem: Boolean, val hasData: Boolean, val oldSystemBytes: Long)
 
@@ -63,6 +82,10 @@ data class InstallPlan(
     val dataSize: Long,
     /** New data is encrypted (file-based encryption). */
     val encrypt: Boolean = false,
+    /** A live install: the session's settings go to the new system (the daemon writes [carry] and the Wi-Fi store). */
+    val keepSettings: Boolean = false,
+    /** The key=value lines of the session's settings (SessionSettings), sent only with [keepSettings]. */
+    val carry: String = "",
 )
 
 enum class SystemForm(val wire: String) {
@@ -227,9 +250,17 @@ enum class InstallError(val code: String) {
     SOURCE_MISSING("source_missing"),
     UNKNOWN_PARTITION("unknown_partition"),
     MOUNT_FAILED("mount_failed"),
+    /** A partition that would not mount and is not NTFS, exFAT or BitLocker: no Windows hint. */
+    MOUNT_FAILED_GENERIC("mount_failed_generic"),
     COPY_FAILED("copy_failed"),
     DATA_FAILED("data_failed"),
     ESP_FAILED("esp_failed"),
+    ESP_NO_SPACE("esp_no_space"),
+    /** The disk is in use, is the live drive, or the disk service refused it. */
+    DISK_BUSY("disk_busy"),
+    /** The disk to format has partitions or a file system now. */
+    DISK_NOT_EMPTY("disk_not_empty"),
+    FORMAT_DISK_FAILED("format_disk_failed"),
     EFI_FAILED("efi_failed"),
     BOOT_FAILED("boot_failed"),
     MENU_FAILED("menu_failed"),

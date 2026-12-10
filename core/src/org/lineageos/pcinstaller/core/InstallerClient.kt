@@ -28,7 +28,7 @@ class InstallerClient(private val transport: Transport) {
         request("CHECK", *plan.fields()) { lines -> lines.single("PLAN").toPlanCheck() }
 
     fun install(plan: InstallPlan, onProgress: (InstallStep, Int) -> Unit): DaemonResult<Unit> =
-        request("INSTALL", *plan.fields(), onLine = { m -> m.reportProgress(onProgress) }) { }
+        request("INSTALL", *plan.fields(), *plan.carryFields(), onLine = { m -> m.reportProgress(onProgress) }) { }
 
     fun uninstall(partition: String, folder: String, onProgress: (InstallStep, Int) -> Unit): DaemonResult<Unit> =
         request("UNINSTALL", "part" to partition, "folder" to folder, onLine = { m -> m.reportProgress(onProgress) }) { }
@@ -156,6 +156,13 @@ private fun InstallPlan.fields(): Array<Pair<String, Any>> = arrayOf(
     "part" to partition, "folder" to folder, "system" to system.wire, "data" to data.wire, "data_size" to dataSize,
     "encrypt" to FLAGS.getValue(encrypt),
 )
+
+/** keep_settings=1 and the blob in pieces carry0, carry1, ... (the line's fields are short); only a live install. */
+private fun InstallPlan.carryFields(): Array<Pair<String, Any>> {
+    if (!keepSettings) return emptyArray()
+    val pieces = Carry.split(carry).mapIndexed { i, piece -> "carry$i" to (piece as Any) }
+    return arrayOf("keep_settings" to FLAGS.getValue(true), *pieces.toTypedArray())
+}
 
 private fun Message.reportProgress(onProgress: (InstallStep, Int) -> Unit) {
     if (word != "PROGRESS") return

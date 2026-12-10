@@ -17,6 +17,16 @@ the device tree only adds both to `PRODUCT_PACKAGES`.
 
 - **Live USB session:** install into a folder on a partition (UEFI or BIOS), update an install that is
   already in that folder (data kept), or remove it.
+  - **Empty disk:** a disk with no partitions and no file system (and that is not the live drive) is offered as
+    "Found an empty disk. Format it and use it?". The confirmation names the disk's model and size; it then writes a
+    GPT table, a 512 MiB boot partition (FAT32, type EFI system partition) and the rest as an ext4 partition labeled
+    `lineage`, and lists that partition for the install. The app checks that the disk is still empty right before it
+    writes (it reads the disks again); pc-disksd's own check of the disk that holds the system is the second line.
+  - **No boot partition (`no_esp`):** on a disk with a GPT table and no EFI system partition the form offers
+    "Create the boot partition": 512 MiB in the free gap nearest the start of the disk, never by shrinking or moving
+    a partition (`esp_no_space` when no gap of 260 MiB fits). A disk with an MBR table still needs Legacy mode.
+  - **Keep the settings:** a checkbox on the install screen (on by default, live installs only). See "Keep the
+    settings" below.
 - **Installed system:** the app is "System updates" (launcher, and Settings > System > "System update") and
   opens on its updates screen, under a line naming the installed system by its build date and edition
   ("Installed system: Nov 27, 2026, edition with Google services."). Package format and daemon side:
@@ -258,7 +268,19 @@ updated (the loop device keeps the old image open until the reboot) but not remo
 
 Android does not mount efivarfs; pc-installd mounts it on `/sys/firmware/efi/efivars` before reading
 `SecureBoot` or writing boot entries. A partition that cannot be mounted read-only to measure its free space
-(Windows hibernated or with Fast Startup) is listed with `reason=mount_failed`.
+(Windows hibernated or with Fast Startup) is listed with `reason=mount_failed`. The mount is tried twice, with a short
+wait between them: a file system made seconds ago, or a drive still spinning up, may not mount at the first try. The
+Windows hint belongs to `ntfs`, `exfat` and `bitlocker` only; any other file system that will not mount is
+`reason=mount_failed_generic`.
+
+**Live drive in a USB enclosure (#272).** An SSD in a USB enclosure can take a while to show up (the bridge spins up,
+sysfs and the loop device are not ready at the first call). pc-installd used to keep the first failed look for the
+live source for good: the live disk was then never marked as the source, and its partition (it holds
+`lineage/system.img` and `install-live.id`) was offered as a normal target, which made the form say that LineageOS is
+already in the folder. Now a failed look is not kept: the next request looks again (up to 8 failures); the live disk
+is marked as the source as soon as it is found, even when it cannot be mounted yet; any partition that holds
+`lineage/install-live.id` is a live medium and never a target, and so is every other partition on its disk; and a
+partition is matched to its disk by name (`sdb1`, `nvme0n1p2`) as well as by the disk the kernel reports.
 
 ## Secure Boot
 
@@ -296,7 +318,7 @@ data lines, then `OK` or `ERR code=<error>`.
 | `LIST` | `PART name= disk= fs= label= size= free= esp= source= usable= reason= folders= max_file=` | one per partition or whole-disk file system; `reason` is an error code when `usable=0` |
 | `INSPECT part= folder=` | `STATE system= data= old=<bytes>` | what the folder already holds |
 | `CHECK part= folder= system=image/folder data=image/folder/keep data_size= encrypt=0/1` | `PLAN mode=install/update need= free= boot=uefi/bios esp=` | validates without writing |
-| `INSTALL` (same fields as `CHECK`) | `PROGRESS step=prepare/kernel/system/data/boot/finish percent=0..100` | validates again, then installs or updates |
+| `INSTALL` (same fields as `CHECK`, plus `keep_settings=0/1 carry0= ... carry6=`) | `PROGRESS step=prepare/kernel/system/data/boot/finish percent=0..100` | validates again, then installs or updates; `keep_settings=1` with the blob in `carry0..carry6` (pieces of at most 160 bytes, joined in order, 1024 bytes in all) keeps the live session's settings (see "Keep the settings") |
 | `UNINSTALL part= folder=` | `PROGRESS step=prepare/remove/boot/finish percent=` | removes the install and its menu entries |
 | `FIND_UPDATE` | `UPDATE source= version= build_utc= current_version= current_utc= newer=0/1 mok_enrolled= mok_queued=` | installed system: finds a live USB drive and makes it the source of the next `INSTALL` |
 | `ENROLL_KEY` | `MOK password=<8 digits>` | queues the source's key for MokManager (`source_missing` without it, `efi_failed` when the variables cannot be written) |
@@ -343,13 +365,43 @@ and answers `OK loaders=updated|same|not_ours|other_key|bad|failed`, or `ERR cod
 
 `bad_request`, `bad_folder`, `unknown_partition`, `source_missing`, `source_partition`, `no_esp`,
 `no_boot_room`, `fs_unsupported`, `bitlocker`, `encrypted`, `lvm`, `raid`, `fs_images_only`, `file_too_large`,
-`no_space`, `data_too_small`, `data_exists`, `no_data_to_keep`, `mount_failed`, `copy_failed`, `data_failed`,
+`no_space`, `data_too_small`, `data_exists`, `no_data_to_keep`, `mount_failed` (ntfs, exfat and bitlocker: the Windows
+hint), `mount_failed_generic` (any other file system), `copy_failed`, `data_failed`,
 `esp_failed`, `efi_failed`, `boot_failed`, `menu_failed`, `no_loaders`, `io_error`, `not_installed`, `running_system`,
 `no_update_source`, `no_menu`, and for the package commands `bad_package`, `bad_signature`, `no_certificate`,
 `wrong_flavor`, `wrong_base`, `no_room`, `io`. The app adds `daemon_unreachable`, `file_unreadable` (the
 picked file cannot be opened), `network` and `catalog_unreadable` (the online list), `download_failed` and
-`download_damaged` (size or sha256 not the list's). Each has a one or two sentence text in
+`download_damaged` (size or sha256 not the list's), and for the disk work through pc-disksd `disk_busy` (the disk is
+the live drive, in use, or protected), `disk_not_empty`, `format_disk_failed` and `esp_no_space`. Each has a one or two sentence text in
 `res/values*/strings.xml`.
+
+### Keep the settings
+
+A live session boots straight to the desktop with sane defaults, so the person's choices (time zone, language,
+keyboard, dark mode, Wi-Fi) are made there. With "Keep the settings from this session" on, the new install's first
+start finds them and its setup does not ask again. The app reads them from the running session
+(`SessionSettings.kt`, platform APIs) and sends them in the `INSTALL` line (`carry0..carry6`, `keep_settings=1`);
+`Carry` (core) builds the blob and splits it in pieces so that no field is longer than the line allows.
+
+`misc/pc-setup/carry.conf`, `key=value` lines:
+
+| Key | Value |
+|---|---|
+| `time_zone` | the zone id, `America/Sao_Paulo` |
+| `locales` | BCP-47 tags, comma separated, first is the main language |
+| `keyboard_layouts` | layout descriptors the person chose for the physical keyboards, comma separated; empty when none (a keyboard on automatic is not carried) |
+| `night_mode` | `0` automatic, `1` light, `2` dark |
+| `time_24h` | `0` 12 hours, `1` 24 hours, empty when the clock follows the language |
+| `source` | `live` |
+
+pc-installd (root) validates the blob (at most 1024 bytes, no NUL, every line `key=value` with a key of `[a-z_]`, no
+control characters in the value; a blob that is not valid is dropped, never half kept) and, after the data is made,
+writes under the new data: `misc/pc-setup/carry.conf` (0600, uid and gid 1000, folders 0770 system:system made as
+needed) and, when the session has one and it is at most 1 MiB, the Wi-Fi store `/data/misc/apexdata/com.android.wifi/
+WifiConfigStore.xml` as `misc/apexdata/com.android.wifi/WifiConfigStore.xml` (0600, 1010:1010). A data image is
+mounted read-write for it (`mount_image_rw`) and unmounted; a `userdata/` folder is written as it is; existing data
+(an update, `data=keep`) is never written. Any failure here only logs: the install goes on and the first start asks
+as usual.
 
 ## Tests
 

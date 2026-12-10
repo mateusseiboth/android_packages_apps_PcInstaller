@@ -9,7 +9,10 @@ enum class Screen {
 enum class KeyStep { NONE, NEEDED, QUEUED }
 
 /** What the progress screen is doing. */
-enum class Task { INSTALL, UPDATE, REMOVE, APPLY_UPDATE, APPLY_PATCH, REMOVE_PATCH, APPLY_ADDON, REMOVE_ADDON, DOWNLOAD }
+enum class Task { INSTALL, UPDATE, REMOVE, APPLY_UPDATE, APPLY_PATCH, REMOVE_PATCH, APPLY_ADDON, REMOVE_ADDON, DOWNLOAD,
+    /** Formatting an empty disk (GPT, boot partition, system partition), and adding a boot partition. */
+    FORMAT_DISK, CREATE_ESP,
+}
 
 data class FlowState(
     val screen: Screen = Screen.WELCOME,
@@ -55,6 +58,16 @@ data class FlowState(
     val isLoadersKept: Boolean = false,
     val isConfirmingLoaders: Boolean = false,
     val loadersResult: LoadersResult? = null,
+    /** Every disk the daemon and Disks know, for the disk cards. */
+    val disks: List<DiskInfo> = emptyList(),
+    /** "Keep the settings from this session": a live install only. */
+    val keepSettings: Boolean = true,
+    /** The empty disk the person is asked to format (the confirmation names its model and size). */
+    val diskToFormat: DiskInfo? = null,
+    /** A chosen partition whose disk has a GPT table but no ESP: offer "Create the boot partition". */
+    val espFor: Partition? = null,
+    /** The person asked to create the boot partition for [espFor] and the confirmation is showing. */
+    val isConfirmingEsp: Boolean = false,
 ) {
     fun keyStep(): KeyStep = when {
         source?.uefi != true -> KeyStep.NONE
@@ -67,7 +80,8 @@ data class FlowState(
     private fun isKeyEnrolled(): Boolean = update?.mokEnrolled ?: source!!.mokEnrolled
 
     /** An update from a USB drive rewrites the running install as it is; otherwise the user's choices. */
-    fun plan(): InstallPlan = update?.let { updatePlan() } ?: InstallPlan(selected!!.name, folder, system, data, dataSize, encrypt && InstallRules.canEncryptData(selected, data))
+    fun plan(): InstallPlan = update?.let { updatePlan() }
+        ?: InstallPlan(selected!!.name, folder, system, data, dataSize, encrypt && InstallRules.canEncryptData(selected, data), keepSettings = keepSettings && source!!.live)
 
     private fun updatePlan(): InstallPlan {
         val running = source!!.installed!!
@@ -135,6 +149,19 @@ sealed interface FlowEvent {
     data object LoadersCancelled : FlowEvent
     data class LoadersReinstalled(val result: LoadersResult) : FlowEvent
     data class LoadersFailed(val error: InstallError) : FlowEvent
+    data class DisksLoaded(val disks: List<DiskInfo>) : FlowEvent
+    data class FormatDiskAsked(val disk: DiskInfo) : FlowEvent
+    data object FormatDiskCancelled : FlowEvent
+    data object FormatDiskStarted : FlowEvent
+    /** Back on the partitions with the new ext4 partition listed. */
+    data class DiskFormatted(val partitions: List<Partition>, val disks: List<DiskInfo>) : FlowEvent
+    data class FormatDiskFailed(val error: InstallError) : FlowEvent
+    data class EspAsked(val partition: Partition) : FlowEvent
+    data object EspCancelled : FlowEvent
+    data object EspStarted : FlowEvent
+    data class EspCreated(val partitions: List<Partition>) : FlowEvent
+    data class EspFailed(val error: InstallError) : FlowEvent
+    data class KeepSettingsChosen(val keep: Boolean) : FlowEvent
 }
 
 /** The installer's screens as a pure state machine; the view model runs the daemon calls and feeds events. */
@@ -169,7 +196,7 @@ object InstallerFlow {
         is FlowEvent.DataSizeChosen -> onDataSizeChosen(s, e.bytes)
         is FlowEvent.EncryptChosen -> s.copy(encrypt = e.encrypt)
         is FlowEvent.Checked -> s.copy(screen = Screen.SUMMARY, check = e.check, error = null)
-        is FlowEvent.CheckFailed -> s.copy(screen = Screen.FORMS, error = e.error)
+        is FlowEvent.CheckFailed -> s.copy(screen = Screen.FORMS, error = e.error, espFor = findEspOffer(s, e.error))
         is FlowEvent.UpdateFound -> s.copy(screen = Screen.UPDATE_FOUND, update = e.update, error = null)
         is FlowEvent.UpdateMissing -> s.copy(screen = Screen.UPDATE_HOME, update = null, error = e.error)
         FlowEvent.UninstallAsked -> s.copy(isConfirmingUninstall = s.existing?.hasSystem == true)
@@ -209,7 +236,34 @@ object InstallerFlow {
         FlowEvent.LoadersCancelled -> s.copy(isConfirmingLoaders = false)
         is FlowEvent.LoadersReinstalled -> s.copy(isConfirmingLoaders = false, loadersResult = e.result, error = null)
         is FlowEvent.LoadersFailed -> s.copy(isConfirmingLoaders = false, loadersResult = null, error = e.error)
+        is FlowEvent.DisksLoaded -> s.copy(disks = e.disks)
+        is FlowEvent.FormatDiskAsked -> s.copy(diskToFormat = e.disk.takeIf { it.isEmpty && !it.isSource })
+        FlowEvent.FormatDiskCancelled -> s.copy(diskToFormat = null)
+        FlowEvent.FormatDiskStarted -> startTask(s, Task.FORMAT_DISK)
+        is FlowEvent.DiskFormatted -> s.copy(screen = Screen.PARTITIONS, partitions = e.partitions, disks = e.disks, diskToFormat = null, error = null)
+        is FlowEvent.FormatDiskFailed -> s.copy(screen = Screen.PARTITIONS, diskToFormat = null, error = e.error)
+        is FlowEvent.EspAsked -> s.copy(espFor = e.partition, isConfirmingEsp = true)
+        FlowEvent.EspCancelled -> s.copy(isConfirmingEsp = false)
+        FlowEvent.EspStarted -> startTask(s.copy(isConfirmingEsp = false), Task.CREATE_ESP)
+        is FlowEvent.EspCreated -> onEspCreated(s, e.partitions)
+        is FlowEvent.EspFailed -> s.copy(screen = findScreenAfterEsp(s), isConfirmingEsp = false, espFor = null, error = e.error)
+        is FlowEvent.KeepSettingsChosen -> s.copy(keepSettings = e.keep)
     }
+
+    /** NO_ESP on a GPT disk is not a dead end: a boot partition can be added there. */
+    private fun findEspOffer(s: FlowState, error: InstallError): Partition? {
+        val partition = s.selected?.takeIf { error == InstallError.NO_ESP } ?: return null
+        val disk = s.disks.firstOrNull { it.name == partition.disk } ?: return null
+        return partition.takeIf { disk.table == "gpt" && !disk.hasEsp }
+    }
+
+    private fun findScreenAfterEsp(s: FlowState): Screen = if (s.selected != null) Screen.FORMS else Screen.PARTITIONS
+
+    /** Back to the form the person was on, with the partition's numbers read again. */
+    private fun onEspCreated(s: FlowState, partitions: List<Partition>): FlowState = s.copy(
+        screen = findScreenAfterEsp(s), partitions = partitions, selected = partitions.firstOrNull { it.name == s.selected?.name } ?: s.selected,
+        espFor = null, isConfirmingEsp = false, error = null,
+    )
 
     /** Cancelling is the person's choice, not an error to show. */
     private fun shownError(error: InstallError): InstallError? = error.takeUnless { it == InstallError.DOWNLOAD_CANCELLED }
@@ -254,7 +308,7 @@ object InstallerFlow {
         return s.copy(
             screen = Screen.FORMS, selected = e.partition, existing = e.state, folder = s.source.folder,
             system = SystemForm.IMAGE, data = PREFERRED_DATA.first { it in dataForms },
-            dataSize = InstallRules.defaultDataSize(max).coerceAtLeast(InstallRules.MIN_DATA), encrypt = false, error = null,
+            dataSize = InstallRules.defaultDataSize(max).coerceAtLeast(InstallRules.MIN_DATA), encrypt = false, error = null, espFor = null, isConfirmingEsp = false,
         )
     }
 

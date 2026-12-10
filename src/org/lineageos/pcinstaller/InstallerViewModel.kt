@@ -13,14 +13,18 @@ import kotlinx.coroutines.launch
 import java.io.File
 import java.io.FileDescriptor
 import org.lineageos.pcinstaller.core.BootEntry
+import org.lineageos.pcinstaller.core.Carry
 import org.lineageos.pcinstaller.core.CatalogEntry
 import org.lineageos.pcinstaller.core.DaemonResult
 import org.lineageos.pcinstaller.core.DataForm
+import org.lineageos.pcinstaller.core.DiskInfo
+import org.lineageos.pcinstaller.core.DiskPreparation
 import org.lineageos.pcinstaller.core.FlowEvent
 import org.lineageos.pcinstaller.core.FlowState
 import org.lineageos.pcinstaller.core.InstallError
 import org.lineageos.pcinstaller.core.InstallerClient
 import org.lineageos.pcinstaller.core.InstallerFlow
+import org.lineageos.pcinstaller.core.InstallPlan
 import org.lineageos.pcinstaller.core.InstallStep
 import org.lineageos.pcinstaller.core.Partition
 import org.lineageos.pcinstaller.core.Addon
@@ -64,8 +68,24 @@ class InstallerViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun start() {
         on(FlowEvent.Start)
-        runDaemon(FlowEvent::LoadFailed, ::load)
+        runDaemon(FlowEvent::LoadFailed) { client -> load(client).also(::loadDisksAfter) }
     }
+
+    /** The disk cards are a bonus: a live install lists them, and a failure only leaves them out. */
+    private fun loadDisksAfter(event: FlowEvent) {
+        val source = (event as? FlowEvent.Loaded)?.source?.takeIf { it.live } ?: return
+        viewModelScope.launch(Dispatchers.IO) { findDisks(source)?.let { on(FlowEvent.DisksLoaded(it)) } }
+    }
+
+    private fun findDisks(source: SourceInfo?): List<DiskInfo>? = withPreparation { prep, _ ->
+        prep.findDisks(source).fold({ it }, { null })
+    }
+
+    /** Both daemons on their own connections; null when either cannot be reached. */
+    private fun <T> withPreparation(block: (DiskPreparation, InstallerClient) -> T): T? =
+        DaemonConnection.withClient { installer ->
+            DaemonConnection.withDisksClient { disks -> block(DiskPreparation(disks, installer), installer) }
+        }
 
     private fun load(client: InstallerClient): FlowEvent = client.info().fold(
         { source -> client.partitions().fold({ FlowEvent.Loaded(source, it, findPatches(client, source), RunningSystem.read(), findAddons(client, source), findLoadersKept(client, source)) }, FlowEvent::LoadFailed) },
@@ -241,9 +261,64 @@ class InstallerViewModel(application: Application) : AndroidViewModel(applicatio
         val plan = state.value.plan()
         on(FlowEvent.InstallStarted)
         runDaemon(FlowEvent::InstallFailed) { client ->
-            client.install(plan) { step, percent -> on(FlowEvent.Progressed(step, percent)) }
+            client.install(withCarry(plan)) { step, percent -> on(FlowEvent.Progressed(step, percent)) }
                 .fold({ FlowEvent.Installed }, FlowEvent::InstallFailed)
         }
+    }
+
+    /** "Keep the settings from this session": the live session's settings travel with the install request. */
+    fun setKeepSettings(keep: Boolean) = on(FlowEvent.KeepSettingsChosen(keep))
+
+    private fun withCarry(plan: InstallPlan): InstallPlan =
+        plan.takeIf { it.keepSettings }?.copy(carry = Carry.build(SessionSettings.read(getApplication()))) ?: plan
+
+    fun askFormatDisk(disk: DiskInfo) = on(FlowEvent.FormatDiskAsked(disk))
+
+    fun cancelFormatDisk() = on(FlowEvent.FormatDiskCancelled)
+
+    /** The person confirmed the dialog that names the disk: GPT, a boot partition and the system partition. */
+    fun confirmFormatDisk() {
+        val disk = state.value.diskToFormat ?: return
+        if (_busy.value) return
+        val source = state.value.source
+        on(FlowEvent.FormatDiskStarted)
+        runTask { formatDisk(disk, source) }
+    }
+
+    private fun formatDisk(disk: DiskInfo, source: SourceInfo?): FlowEvent =
+        withPreparation { prep, installer ->
+            prep.formatDisk(disk.name, source) { onProgress(InstallStep.PREPARE, it) }
+                .fold({ findFormatted(prep, installer, source) }, FlowEvent::FormatDiskFailed)
+        } ?: FlowEvent.FormatDiskFailed(InstallError.DAEMON_UNREACHABLE)
+
+    private fun findFormatted(prep: DiskPreparation, installer: InstallerClient, source: SourceInfo?): FlowEvent =
+        installer.partitions().fold(
+            { partitions -> FlowEvent.DiskFormatted(partitions, prep.findDisks(source).fold({ it }, { state.value.disks })) },
+            FlowEvent::FormatDiskFailed,
+        )
+
+    fun askCreateEsp(partition: Partition) = on(FlowEvent.EspAsked(partition))
+
+    fun cancelCreateEsp() = on(FlowEvent.EspCancelled)
+
+    /** The boot partition for the chosen partition's disk, in free space only. */
+    fun confirmCreateEsp() {
+        val partition = state.value.espFor ?: return
+        if (_busy.value) return
+        val source = state.value.source
+        on(FlowEvent.EspStarted)
+        runTask { createEsp(partition, source) }
+    }
+
+    private fun createEsp(partition: Partition, source: SourceInfo?): FlowEvent =
+        withPreparation { prep, installer ->
+            prep.createEsp(partition) { onProgress(InstallStep.PREPARE, it) }
+                .fold({ findCreated(prep, installer, source) }, FlowEvent::EspFailed)
+        } ?: FlowEvent.EspFailed(InstallError.DAEMON_UNREACHABLE)
+
+    private fun findCreated(prep: DiskPreparation, installer: InstallerClient, source: SourceInfo?): FlowEvent {
+        prep.findDisks(source).fold({ on(FlowEvent.DisksLoaded(it)) }, { })
+        return installer.partitions().fold(FlowEvent::EspCreated, FlowEvent::EspFailed)
     }
 
     /** On an installed system: look for a live USB drive with a newer system. */
