@@ -22,7 +22,7 @@ class MainActivity : ComponentActivity() {
         startUpdates(viewModel, isLive)
         setContent {
             PcInstallerTheme {
-                InstallerApp(viewModel, isLive, onReboot = ::reboot)
+                InstallerApp(viewModel, isLive, onReboot = ::reboot, onClose = ::finish)
             }
         }
     }
