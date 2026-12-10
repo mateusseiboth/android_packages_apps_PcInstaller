@@ -14,8 +14,8 @@
   the BIOS code in QEMU (128 MiB).
 - The startup menu page's choices (default entry, timeout, hidden entries) live in `boot-menu.conf` in every menu
   directory and `rebuild_menu` applies them on every rebuild (also `menu=`/`remember=` lines, `title=`/`params=`/`copy=` per entry key, `order=` and `options=`, the person's own kernel options on every install's own and previous-system entry; copies are `copy-N` blocks cut from their install's entry, remembered default is a 1024-byte `grubenv` next to grub.cfg, created by `rebuild_menu_for` only on ext4/vfat; `save_env` is guarded by `-f`); never write `set default=`/`set timeout=` elsewhere.
-  `grub.cfg` ends with `# pc-installd sum <hash>`: without a matching one, kernel options typed into it by hand go to
-  `options=` once on the next rebuild (`keep_hand_options`); keep that line last.
+  `grub.cfg` ends with `# pc-installd sum <hash>`; options typed into grub.cfg by hand are NOT imported (that
+  import put pc.previous=1 on the normal entry and broke boots).
   Entry ids: `lineage-<id>`, `other-<hash>` (`grubcfg.c`). The running install's partition is scanned read-write
   (`scan_machine_with`): the kernel refuses a second read-only mount of it.
 - Secure Boot (README, "Secure Boot"): never assume a key; the `.der` always comes from the live source (each

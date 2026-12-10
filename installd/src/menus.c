@@ -381,32 +381,6 @@ static int pick_menu_text_size(const struct menu_settings *s, const struct menu_
 	return pick_text_size(s->text_size, t->display_size, t->caps);
 }
 
-/* The install's own entry and its previous system: the blocks that get the person's options. */
-static void find_install_hand_options(const char *menu, const char *entry, const char *id, struct menu_settings *s)
-{
-	char key[MENU_KEY_MAX + 64], previous[MENU_KEY_MAX + 80];
-	build_install_key(key, sizeof key, id);
-	snprintf(previous, sizeof previous, "%s" PREVIOUS_KEY_SUFFIX, key);
-	const struct entry_tweak *t = find_entry_tweak(s, key);
-	const char *known = t ? t->params : "";
-	find_hand_options(menu, entry, key, known, s->options, sizeof s->options);
-	find_hand_options(menu, entry, previous, known, s->options, sizeof s->options);
-}
-
-/* Options typed into grub.cfg by hand move to boot-menu.conf before it is written again (menus.h). The stamp tells
- * a grub.cfg we wrote, so options the person clears on the startup menu page do not come back from it. */
-static int keep_hand_options(const char *dir, const char *texts, char ids[][64], int count, struct menu_settings *s)
-{
-	char path[PATH_MAX], before[BOOT_OPTIONS_MAX], *menu = malloc(MENU_MAX);
-	snprintf(path, sizeof path, "%s/grub.cfg", dir);
-	snprintf(before, sizeof before, "%s", s->options);
-	if (menu && !read_lines(path, menu, MENU_MAX) && !is_stamped_menu(menu))
-		for (int i = 0; i < count; i++)
-			find_install_hand_options(menu, texts + (size_t)i * ENTRY_MAX, ids[i], s);
-	free(menu);
-	return strcmp(before, s->options) ? save_menu_settings(dir, s) : 0;
-}
-
 int rebuild_menu_with(const char *dir, const char *others, const char *default_id, const struct menu_target *t)
 {
 	int is_efi = t->is_efi, can_remember = t->can_remember;
@@ -425,8 +399,10 @@ int rebuild_menu_with(const char *dir, const char *others, const char *default_i
 	char *tweaked = texts ? texts + (size_t)MAX_ENTRIES * ENTRY_MAX : NULL;
 	for (int i = 0; !failed && i < count; i++)
 		failed = read_entry(dir, ids[i], texts + (size_t)i * ENTRY_MAX, ENTRY_MAX);
-	/* Saved as the person made them: what reaches grub.cfg below also depends on this GRUB. */
-	failed = failed || keep_hand_options(dir, texts, ids, count, settings);
+	/* No import of options typed into grub.cfg by hand: an older grub.cfg has no stamp, and reading its
+	 * lines brought the previous system's pc.previous=1 and every default argument into options=, which
+	 * then sent the normal entry to system.old (no install found at boot). Options come only from the
+	 * startup menu page. */
 	if (!failed) {
 		settings->is_remembered = settings->is_remembered && can_remember;
 		checked_count = find_checked(texts, ids, count, can_remember, checked);

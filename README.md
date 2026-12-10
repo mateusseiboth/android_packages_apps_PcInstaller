@@ -69,12 +69,8 @@ the device tree only adds both to `PRODUCT_PACKAGES`.
     i915.enable_dc=0`): every rebuild appends them to the kernel line of each install's own entry and of its
     previous system (and of the copies), before the entry's own `params=`; safe graphics, NVIDIA and debug start
     as they are. Kernel arguments need nothing from GRUB, so they work with any GRUB on the ESP. Options typed
-    into `grub.cfg` by hand are kept once, best effort: every `grub.cfg` pc-installd writes ends with
-    `# pc-installd sum <FNV-1a of the lines above>`; when the next rebuild finds that line missing or not
-    matching, the arguments on the installs' own and previous-system kernel lines that their `entries/<id>.cfg`
-    (and the entry's `params=`) do not have are added to `options=` before the menu is written again. Arguments
-    removed by hand, other entries and whole new `menuentry` blocks are not carried over. The update that brings
-    this is still written by the previous pc-installd, so edits made before it may have to be typed once more.
+    into `grub.cfg` by hand are not imported (an older grub.cfg made that bring pc.previous=1 into the normal
+    entry): they are lost on the next rebuild, so type them in the startup menu page.
 
   **The loaders on the ESP.** An update or patch may carry a `bootloader` member (`make_update.py --bootloader`:
   a ustar of `shimx64.efi`, `mmx64.efi`, `grubx64.efi` and the builder's `.der`). After the commit pc-installd
