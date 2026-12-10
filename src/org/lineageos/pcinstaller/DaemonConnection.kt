@@ -50,13 +50,23 @@ object DaemonConnection {
 
     private fun connect(): LocalSocketTransport? {
         tryConnect()?.let { return it }
-        SystemProperties.set("ctl.start", SERVICE)
+        if (!startService()) return null
         repeat(TRIES) {
             Thread.sleep(WAIT_MS)
             tryConnect()?.let { return it }
         }
         return null
     }
+
+    // init refuses ctl.start when the service cannot run (a wrong label, say): the app reports the
+    // service as unreachable instead of crashing.
+    private fun startService(): Boolean =
+        try {
+            SystemProperties.set("ctl.start", SERVICE)
+            true
+        } catch (e: RuntimeException) {
+            false
+        }
 
     private fun tryConnect(): LocalSocketTransport? {
         val socket = LocalSocket()

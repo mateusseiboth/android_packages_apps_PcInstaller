@@ -332,6 +332,40 @@ static int is_optioned_header(const char *line, size_t n)
 	return is_line_start(head, "menuentry ") && strstr(head, " --id lineage-") != NULL;
 }
 
+/* Whether a word with the same key (the text before '=') is on the line already. */
+static int has_option_key(const char *line, const char *word, size_t len)
+{
+	size_t key = strcspn(word, "=");
+	key = key < len ? key : len;
+	for (const char *p = line; *p; p += strcspn(p, " ")) {
+		p += strspn(p, " ");
+		size_t n = strcspn(p, " "), k = strcspn(p, "= ");
+		if (k == key && (n == key || p[k] == '=') && !strncmp(p, word, key))
+			return 1;
+	}
+	return 0;
+}
+
+/* The person's options the kernel line lacks. A default the line has and a repeat are left out, so options saved
+ * before 53f25c9 (every default argument and pc.previous=1, imported from a hand-edited grub.cfg) do not double the
+ * line; pc.previous belongs to the previous system's entry only. */
+static void put_new_options(struct writer *w, const char *line, size_t n, const char *options)
+{
+	char seen[4096];
+	snprintf(seen, sizeof seen, "%.*s", (int)n, line);
+	for (const char *p = options + strspn(options, " "); *p; p += strspn(p, " ")) {
+		size_t len = strcspn(p, " ");
+		int is_kept = strncmp(p, "pc.previous", strlen("pc.previous")) && !has_option_key(seen, p, len);
+		if (is_kept && strlen(seen) + len + 2 < sizeof seen) {
+			strncat(seen, " ", 2);
+			strncat(seen, p, len);
+			put(w, " ");
+			put_n(w, p, len);
+		}
+		p += len;
+	}
+}
+
 int build_optioned_entry(char *out, size_t cap, const char *text, const char *options)
 {
 	struct writer w = { out, cap, 0, 0 };
@@ -342,7 +376,7 @@ int build_optioned_entry(char *out, size_t cap, const char *text, const char *op
 		is_wanted = is_line_start(p, "menuentry ") ? is_optioned_header(p, n) : is_wanted;
 		put_n(&w, p, n);
 		if (is_wanted && *options && is_kernel_line(p))
-			put(&w, " "), put(&w, options);
+			put_new_options(&w, p, n, options);
 		put(&w, p[n] ? "\n" : "");
 		p += n + (p[n] != 0);
 	}
