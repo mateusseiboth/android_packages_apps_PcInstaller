@@ -45,7 +45,7 @@ object SessionSettings {
         val input = context.getSystemService(InputManager::class.java) ?: return ""
         val ime = context.getSystemService(InputMethodManager::class.java) ?: return ""
         val userId = UserHandle.myUserId()
-        val info = ime.getCurrentInputMethodInfoAsUser(UserHandle.of(userId))
+        val info = ime.getCurrentInputMethodInfoAsUser(UserHandle.of(userId)) ?: return ""
         val subtype = ime.currentInputMethodSubtype
         return InputDevice.getDeviceIds().mapNotNull { input.getInputDevice(it) }
             .filter { it.isFullKeyboard && !it.isVirtual }
