@@ -12,6 +12,7 @@
 #include "apply.h"
 #include "biosboot.h"
 #include "bootfiles.h"
+#include "carry.h"
 #include "disks.h"
 #include "efiboot.h"
 #include "install.h"
@@ -310,6 +311,7 @@ static void read_request(const struct msg *m, struct plan_request *r)
 	snprintf(r->folder, sizeof r->folder, "%s", find_field(m, "folder") ? find_field(m, "folder") : "");
 	find_u64(m, "data_size", &r->data_size);
 	r->encrypt = find_field(m, "encrypt") && !strcmp(find_field(m, "encrypt"), "1");
+	read_carry(m, r);
 }
 
 static const char *check_request(const struct request *q, struct checked *c)

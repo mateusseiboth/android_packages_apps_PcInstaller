@@ -29,6 +29,8 @@ static int decode(const char *in, size_t len, char *out, size_t cap)
 		if (lo < 0)
 			return -1;
 		out[n] = (char)(hi << 4 | lo);
+		if (!out[n])
+			return -1; /* no field holds a NUL */
 		i += 2;
 	}
 	out[n] = 0;

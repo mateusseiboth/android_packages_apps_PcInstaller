@@ -49,7 +49,7 @@ static int open_when_present(const char *path, int flags)
 
 /* The loop device clears itself on last close (LO_FLAGS_AUTOCLEAR): its fd stays open until the
  * image is mounted, and the mount then holds it until umount. */
-static int linux_mount_image(const struct sys_env *env, const char *file, const char *dir)
+static int mount_image_as(const struct sys_env *env, const char *file, const char *dir, int read_only)
 {
 	int ctl = open("/dev/loop-control", O_RDWR | O_CLOEXEC);
 	int n = ctl >= 0 ? ioctl(ctl, LOOP_CTL_GET_FREE) : -1;
@@ -59,11 +59,12 @@ static int linux_mount_image(const struct sys_env *env, const char *file, const 
 		return -1;
 	char dev[64];
 	snprintf(dev, sizeof dev, "%s/loop%d", env->dev_dir, n);
-	int backing = open(file, O_RDONLY | O_CLOEXEC);
-	int loop = open_when_present(dev, O_RDONLY | O_CLOEXEC);
+	int access = read_only ? O_RDONLY : O_RDWR;
+	int backing = open(file, access | O_CLOEXEC);
+	int loop = open_when_present(dev, access | O_CLOEXEC);
 	struct loop_config cfg = { .fd = (unsigned)backing,
 				   .block_size = LOOP_BLOCK_SIZE,
-				   .info = { .lo_flags = LO_FLAGS_AUTOCLEAR | LO_FLAGS_READ_ONLY } };
+				   .info = { .lo_flags = LO_FLAGS_AUTOCLEAR | (read_only ? LO_FLAGS_READ_ONLY : 0) } };
 	int attached = backing >= 0 && loop >= 0 && !ioctl(loop, LOOP_CONFIGURE, &cfg);
 	if (backing >= 0)
 		close(backing);
@@ -71,10 +72,20 @@ static int linux_mount_image(const struct sys_env *env, const char *file, const 
 	static const char *const TYPES[] = { "ext4", "erofs" };
 	int mounted = 0;
 	for (size_t i = 0; attached && !mounted && i < sizeof TYPES / sizeof *TYPES; i++)
-		mounted = !linux_mount(env, dev, dir, TYPES[i], 1);
+		mounted = !linux_mount(env, dev, dir, TYPES[i], read_only);
 	if (loop >= 0)
 		close(loop);
 	return mounted ? 0 : -1;
+}
+
+static int linux_mount_image(const struct sys_env *env, const char *file, const char *dir)
+{
+	return mount_image_as(env, file, dir, 1);
+}
+
+static int linux_mount_image_rw(const struct sys_env *env, const char *file, const char *dir)
+{
+	return mount_image_as(env, file, dir, 0);
 }
 
 static int linux_find_loop_backing(const struct sys_env *env, const char *loop_name, unsigned *major_out,
@@ -137,7 +148,8 @@ static int linux_fill_random(const struct sys_env *env, void *buf, size_t len)
 }
 
 static const struct sys_ops LINUX_OPS = { linux_mount, linux_umount, linux_mount_image, linux_find_loop_backing,
-					  linux_make_ext4, linux_mount_efivars, linux_fill_random, linux_enable_encrypt };
+					  linux_make_ext4, linux_mount_efivars, linux_fill_random, linux_enable_encrypt,
+					  linux_mount_image_rw };
 
 static const struct sys_env LINUX_ENV = { "/sys", "/dev/block", EFIVARS_DIR, "/mnt/pc-installd",
 					  "/proc/self/mountinfo", "/proc/cmdline", "/system/bin/mke2fs",

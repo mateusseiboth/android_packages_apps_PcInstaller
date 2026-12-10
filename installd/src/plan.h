@@ -2,6 +2,8 @@
 #pragma once
 #include "model.h"
 
+#define CARRY_MAX 1024
+
 #define PLAN_MARGIN (256ULL << 20)
 #define PLAN_MIN_DATA (2ULL << 30)
 /* Empty file in the install folder's metadata/ (pc-init: /metadata) that asks for encrypted new data. */
@@ -22,6 +24,8 @@ struct plan_request {
 	const char *data_form;   /* image | folder | keep */
 	unsigned long long data_size;
 	int encrypt;             /* new data is encrypted (file-based encryption); 0 for an update */
+	int keep_settings;       /* a live install: the session's settings go to the new data (carry.h) */
+	char carry[CARRY_MAX + 1]; /* their key=value lines, validated; empty without keep_settings */
 };
 
 struct plan_result {

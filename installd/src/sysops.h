@@ -31,6 +31,8 @@ struct sys_ops {
 	int (*fill_random)(const struct sys_env *env, void *buf, size_t len);
 	/* Turns on the ext4 encrypt feature of the (unmounted) partition dev; nothing is encrypted by it alone. */
 	int (*enable_encrypt)(const struct sys_env *env, const char *dev);
+	/* Like mount_image, read-write: the first start's settings go into a new data image (NULL: not available). */
+	int (*mount_image_rw)(const struct sys_env *env, const char *file, const char *dir);
 };
 
 const struct sys_env *linux_sys_env(void);

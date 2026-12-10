@@ -13,6 +13,7 @@
 
 #include "biosboot.h"
 #include "bootmenu.h"
+#include "carry.h"
 #include "disks.h"
 #include "efiboot.h"
 #include "efifiles.h"
@@ -353,11 +354,45 @@ static int write_data_marker(struct run *r)
 	return !strcmp(r->job->req.data_form, "keep") ? 0 : write_encrypt_marker(r);
 }
 
+/* The new data holds the session's settings: a data image is mounted read-write for it, a folder is written as it is.
+ * Existing data (an update) is never written. */
+static int write_carry_data(struct run *r)
+{
+	const struct sys_ops *ops = r->job->ops;
+	const char *form = r->job->req.data_form;
+	if (!strcmp(form, "folder"))
+		return save_carry_files(in_folder(r, "userdata"), r->job->req.carry, LIVE_WIFI_STORE);
+	if (!ops->mount_image_rw)
+		return -1;
+	make_dirs(r->image, 0700);
+	if (ops->mount_image_rw(r->job->env, in_folder(r, "data.img"), r->image))
+		return -1;
+	r->image_mounted = 1;
+	int failed = save_carry_files(r->image, r->job->req.carry, LIVE_WIFI_STORE);
+	ops->umount(r->job->env, r->image);
+	r->image_mounted = 0;
+	return failed;
+}
+
+/* Never fails the install: without the settings the first start asks the person as usual. */
+static void apply_carry(struct run *r)
+{
+	if (!r->job->req.keep_settings || !strcmp(r->job->req.data_form, "keep"))
+		return;
+	if (write_carry_data(r))
+		log_line("the session's settings were not kept");
+}
+
 static const char *step_data(struct run *r)
 {
-	for (size_t i = 0; i < sizeof DATA_WRITERS / sizeof *DATA_WRITERS; i++)
-		if (!strcmp(DATA_WRITERS[i].form, r->job->req.data_form))
-			return DATA_WRITERS[i].write(r) || write_data_marker(r) ? "data_failed" : NULL;
+	for (size_t i = 0; i < sizeof DATA_WRITERS / sizeof *DATA_WRITERS; i++) {
+		if (strcmp(DATA_WRITERS[i].form, r->job->req.data_form))
+			continue;
+		if (DATA_WRITERS[i].write(r) || write_data_marker(r))
+			return "data_failed";
+		apply_carry(r);
+		return NULL;
+	}
 	return "bad_request";
 }
 
