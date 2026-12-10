@@ -109,6 +109,17 @@ static int linux_make_ext4(const struct sys_env *env, const char *image)
 	return pid > 0 && waitpid(pid, &status, 0) == pid && WIFEXITED(status) && !WEXITSTATUS(status) ? 0 : -1;
 }
 
+static int linux_enable_encrypt(const struct sys_env *env, const char *dev)
+{
+	pid_t pid = fork();
+	if (pid == 0) {
+		execlp(env->tune2fs, env->tune2fs, "-O", "encrypt", dev, (char *)NULL);
+		_exit(127);
+	}
+	int status = 0;
+	return pid > 0 && waitpid(pid, &status, 0) == pid && WIFEXITED(status) && !WEXITSTATUS(status) ? 0 : -1;
+}
+
 #define EFIVARFS_MAGIC 0xde5e81e4
 
 static int linux_mount_efivars(const struct sys_env *env)
@@ -126,11 +137,11 @@ static int linux_fill_random(const struct sys_env *env, void *buf, size_t len)
 }
 
 static const struct sys_ops LINUX_OPS = { linux_mount, linux_umount, linux_mount_image, linux_find_loop_backing,
-					  linux_make_ext4, linux_mount_efivars, linux_fill_random };
+					  linux_make_ext4, linux_mount_efivars, linux_fill_random, linux_enable_encrypt };
 
 static const struct sys_env LINUX_ENV = { "/sys", "/dev/block", EFIVARS_DIR, "/mnt/pc-installd",
 					  "/proc/self/mountinfo", "/proc/cmdline", "/system/bin/mke2fs",
-					  "/system/build.prop" };
+					  "/system/build.prop", "/system/bin/tune2fs" };
 
 const struct sys_env *linux_sys_env(void) { return &LINUX_ENV; }
 const struct sys_ops *linux_sys_ops(void) { return &LINUX_OPS; }

@@ -113,10 +113,12 @@ the device tree only adds both to `PRODUCT_PACKAGES`.
 
 `data.img` is made with ext4's `encrypt` and `verity` features, which alone encrypt nothing. New data is encrypted
 (file-based encryption, each person's files protected by their PIN or password) only when the person turned on
-**Encrypt data** on the install screen (off by default, new data in a data image only; a `userdata/` folder gets no switch): `INSTALL` then writes an empty
-`metadata/pc-encrypt` in the install folder, which the system reads at boot. A `userdata/` folder is
-encrypted only when the file system it sits on has the `encrypt` feature, and data kept from an earlier install
-stays as it was (see the device README, "Data encryption").
+**Encrypt data** on the install screen (off by default, new data only; offered for a data image and for a `userdata/` folder on an ext4 partition, hidden for
+other file systems): `INSTALL` then writes an empty `metadata/pc-encrypt` in the install folder, which the system
+reads at boot. For a folder on ext4 it first unmounts the partition, runs `tune2fs -O encrypt` on it (the `sys_ops`
+call `enable_encrypt`) and mounts it again; if that fails the install stops with `data_failed`. The same request on
+another file system writes no marker. Data kept from an earlier install stays as it was (see the device README,
+"Data encryption").
 
 UEFI
 <ESP>/EFI/LineageOS/shimx64.efi  shim, signed by Microsoft (from the live ISO)

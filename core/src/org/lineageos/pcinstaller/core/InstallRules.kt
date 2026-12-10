@@ -26,6 +26,13 @@ object InstallRules {
         else -> NEW_DATA_FORMS.getValue(p.allowsFolders)
     }
 
+    /** A data image always holds encrypted files; a folder only on ext4, which pc-installd gives the encrypt feature. */
+    fun canEncryptData(p: Partition, form: DataForm): Boolean = when (form) {
+        DataForm.IMAGE -> true
+        DataForm.FOLDER -> p.fs == "ext4"
+        else -> false
+    }
+
     fun maxDataSize(p: Partition, source: SourceInfo, state: InstallState): Long {
         val room = p.free + state.oldSystemBytes - source.copyBytes - MARGIN
         val limit = p.maxFile.takeIf { it > 0 } ?: Long.MAX_VALUE

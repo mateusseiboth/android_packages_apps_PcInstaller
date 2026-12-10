@@ -355,9 +355,8 @@ fun FormsScreen(state: FlowState, busy: Boolean, actions: Actions) {
                         selected = state.data == form, allowed = form in dataForms) { actions.chooseData(form) }
                 }
                 if (state.data == DataForm.IMAGE) DataSizeSlider(state, actions)
-                // Only the data image is made able to hold encrypted files; a folder sits on whatever file system the
-                // partition has, so it gets no switch.
-                if (ENCRYPT_OFFERED && state.data == DataForm.IMAGE) {
+                // The data image holds encrypted files; a folder only on ext4, where pc-installd turns the feature on.
+                if (ENCRYPT_OFFERED && InstallRules.canEncryptData(partition, state.data)) {
                     SwitchRow(stringResource(R.string.data_encrypt), stringResource(R.string.data_encrypt_body),
                         state.encrypt, !busy, actions.chooseEncrypt)
                 }

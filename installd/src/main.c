@@ -146,7 +146,7 @@ static struct sys_env build_root_env(const char *root)
 	static const char *const RELS[] = { "sys", "dev/block", "efivars", "work", "mountinfo", "cmdline", "build.prop" };
 	for (int i = 0; i < 7; i++)
 		snprintf(paths[i], sizeof paths[i], "%s/%s", root, RELS[i]);
-	return (struct sys_env){ paths[0], paths[1], paths[2], paths[3], paths[4], paths[5], "mke2fs", paths[6] };
+	return (struct sys_env){ paths[0], paths[1], paths[2], paths[3], paths[4], paths[5], "mke2fs", paths[6], "tune2fs" };
 }
 
 static const char *find_option(int argc, char **argv, const char *name)
