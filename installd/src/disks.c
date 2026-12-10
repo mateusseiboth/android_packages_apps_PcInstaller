@@ -136,6 +136,18 @@ static int has_live_marker(const char *dir)
 	return is_file(path);
 }
 
+/* A file system made seconds ago, or a drive still spinning up, may not mount at the first try. */
+#define MOUNT_SETTLE_US 700000
+
+static int mount_when_settled(const struct sys_env *env, const struct sys_ops *ops, const char *dev, const char *dir,
+			      const char *fs)
+{
+	if (!ops->mount(env, dev, dir, find_mount_type(fs), 1))
+		return 0;
+	usleep(MOUNT_SETTLE_US);
+	return ops->mount(env, dev, dir, find_mount_type(fs), 1);
+}
+
 /* Mounting read-only is the one way to learn the free space of every file system we accept. */
 static void measure_free(const struct sys_env *env, const struct sys_ops *ops, struct partition *p)
 {
@@ -146,7 +158,7 @@ static void measure_free(const struct sys_env *env, const struct sys_ops *ops, s
 	snprintf(dev, sizeof dev, "%s/%s", env->dev_dir, p->name);
 	snprintf(dir, sizeof dir, "%s/probe", env->work);
 	make_dirs(dir, 0700);
-	if (ops->mount(env, dev, dir, find_mount_type(p->fs), 1)) {
+	if (mount_when_settled(env, ops, dev, dir, p->fs)) {
 		p->cannot_mount = 1;
 		return;
 	}

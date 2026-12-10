@@ -35,6 +35,16 @@ const char *find_mount_type(const char *fs)
 	return type ? type : fs;
 }
 
+static const char *const WINDOWS_FS[] = { "ntfs", "exfat", "bitlocker" };
+
+const char *find_mount_error(const char *fs)
+{
+	for (size_t i = 0; i < sizeof WINDOWS_FS / sizeof *WINDOWS_FS; i++)
+		if (!strcmp(WINDOWS_FS[i], fs))
+			return "mount_failed";
+	return "mount_failed_generic";
+}
+
 /* ---- folder name ---------------------------------------------------------------------- */
 
 static int has_only_safe_chars(const char *f)

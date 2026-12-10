@@ -240,7 +240,7 @@ static const char *find_reason(const struct partition *p)
 	if (p->is_source)
 		return "source_partition";
 	const char *reason = find_fs_rule(p->fs)->reason;
-	return reason ? reason : p->cannot_mount ? "mount_failed" : NULL;
+	return reason ? reason : p->cannot_mount ? find_mount_error(p->fs) : NULL;
 }
 
 static void send_partition(const struct request *q, const struct partition *p)
@@ -283,7 +283,7 @@ static const char *handle_inspect(const struct request *q)
 	if (error)
 		return error;
 	if (find_fs_rule(p->fs)->reason || inspect_target(q->s, p, folder, &st))
-		return "mount_failed";
+		return find_mount_error(p->fs);
 	struct line l;
 	line_begin(&l, "STATE");
 	line_add_u64(&l, "system", (unsigned long long)st.has_system);
@@ -323,7 +323,7 @@ static const char *check_request(const struct request *q, struct checked *c)
 		return "unknown_partition";
 	int can_look = is_valid_folder(c->req.folder) && !find_fs_rule(c->target->fs)->reason && !c->target->is_source;
 	if (can_look && inspect_target(q->s, c->target, c->req.folder, &c->state))
-		return "mount_failed";
+		return find_mount_error(c->target->fs);
 	c->machine = read_machine(q->s, c->target);
 	return validate_plan(&c->req, c->target, &q->s->src.sizes, &c->state, &c->machine, &c->plan) ? c->plan.error
 												    : NULL;

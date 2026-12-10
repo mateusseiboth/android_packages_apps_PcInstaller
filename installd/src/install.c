@@ -149,7 +149,7 @@ static int mount_at(struct run *r, const char *name, const char *dir, const char
 static const char *step_prepare(struct run *r)
 {
 	if (mount_at(r, r->job->target->name, r->target, r->job->target->fs, &r->target_mounted))
-		return "mount_failed";
+		return find_mount_error(r->job->target->fs);
 	if (make_dirs(r->folder, 0755))
 		return "io_error";
 	r->had_system = exists(in_folder(r, "system.img")) || exists(in_folder(r, "system"));
