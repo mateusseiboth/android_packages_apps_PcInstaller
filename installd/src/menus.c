@@ -188,17 +188,6 @@ static int stamp_menu(char *menu, size_t cap)
 	return len < 0 || (size_t)len >= cap - n ? -1 : 0;
 }
 
-/* The menu ends with the line stamp_menu wrote for exactly what is above it. */
-static int is_stamped_menu(const char *text)
-{
-	size_t n = strlen(text), line = strlen(SUM_MARK) + 17;
-	const char *mark = n >= line ? text + n - line : NULL;
-	char expected[SUM_LINE_MAX];
-	if (!mark || (mark > text && mark[-1] != '\n'))
-		return 0;
-	snprintf(expected, sizeof expected, SUM_MARK "%016llx\n", hash_text(text, (size_t)(mark - text)));
-	return !strcmp(mark, expected);
-}
 
 static int save_menu(const char *dir, const char *const *entries, int count, const char *others,
 		     const struct menu_choice *choice, int is_efi)
