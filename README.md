@@ -130,8 +130,10 @@ the device tree only adds both to `PRODUCT_PACKAGES`.
 (file-based encryption, each person's files protected by their PIN or password) only when the person turned on
 **Encrypt data** on the install screen (off by default, new data only; offered for a data image and for a `userdata/` folder on an ext4 partition, hidden for
 other file systems): `INSTALL` then writes an empty `metadata/pc-encrypt` in the install folder, which the system
-reads at boot. For a folder on ext4 it first unmounts the partition, runs `tune2fs -O encrypt` on it (the `sys_ops`
-call `enable_encrypt`) and mounts it again; if that fails the install stops with `data_failed`. The same request on
+reads at boot. For a folder on ext4 the installer first unmounts the partition, runs `tune2fs -O verity` on it (fs-verity,
+which Play needs to install apps with a v4 signature, #311), or `-O verity,encrypt` when encryption was asked (the
+`sys_ops` call `enable_features`), and mounts it again; if that fails the install stops with `data_failed` when
+encryption was asked, and goes on without verity otherwise (the system then falls back, see the device README). The same request on
 another file system writes no marker. Data kept from an earlier install stays as it was (see the device README,
 "Data encryption").
 
