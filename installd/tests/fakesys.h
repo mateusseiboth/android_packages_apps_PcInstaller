@@ -10,7 +10,7 @@
 #include "treecopy.h"
 
 static char fake_root[64];
-static char fake_paths[8][160];
+static char fake_paths[9][160];
 static struct sys_env fake_env;
 
 static inline const char *fake_path(const char *rel)
@@ -142,7 +142,7 @@ static inline int fake_enable_features(const struct sys_env *env, const char *de
 }
 
 static const struct sys_ops FAKE_OPS = { fake_mount, fake_umount, fake_mount_image, fake_find_loop_backing,
-					 fake_make_ext4, fake_mount_efivars, fake_fill_random, fake_enable_features };
+					 fake_make_ext4, fake_mount_efivars, fake_fill_random, fake_enable_features, NULL };
 
 static inline void fake_setup(void)
 {
@@ -150,11 +150,11 @@ static inline void fake_setup(void)
 	if (!mkdtemp(fake_root))
 		abort();
 	static const char *const RELS[] = { "sys", "dev/block", "efivars", "work", "mountinfo", "cmdline", "mke2fs",
-					    "build.prop" };
-	for (int i = 0; i < 8; i++)
+					    "build.prop", "tune2fs" };
+	for (int i = 0; i < 9; i++)
 		snprintf(fake_paths[i], sizeof fake_paths[i], "%s/%s", fake_root, RELS[i]);
 	fake_env = (struct sys_env){ fake_paths[0], fake_paths[1], fake_paths[2], fake_paths[3],
-				     fake_paths[4], fake_paths[5], fake_paths[6], fake_paths[7] };
+				     fake_paths[4], fake_paths[5], fake_paths[6], fake_paths[7], fake_paths[8] };
 	fake_features[0] = 0;
 	fake_sh("mkdir -p sys/class/block dev/block efivars work && touch %s", "mountinfo");
 }

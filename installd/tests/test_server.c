@@ -161,7 +161,7 @@ static void a_partition_that_cannot_be_opened_says_so(void)
 	send("LIST\n");
 	int sda3 = find_reply("PART", "name", "sda3");
 	CHECK_STR(field(sda3, "usable"), "0");
-	CHECK_STR(field(sda3, "reason"), "mount_failed");
+	CHECK_STR(field(sda3, "reason"), "mount_failed_generic");
 	fake_teardown();
 }
 
