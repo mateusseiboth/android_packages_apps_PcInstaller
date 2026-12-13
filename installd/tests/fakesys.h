@@ -130,14 +130,11 @@ static inline int fake_fill_random(const struct sys_env *env, void *buf, size_t 
 	return 0;
 }
 
-/* The ext4 features asked for the partition (tune2fs -O), the last time. */
-static char fake_features[32];
-
 static inline int fake_enable_features(const struct sys_env *env, const char *dev, const char *features)
 {
 	(void)env;
 	(void)dev;
-	snprintf(fake_features, sizeof fake_features, "%s", features);
+	(void)features;
 	return 0;
 }
 
@@ -155,7 +152,6 @@ static inline void fake_setup(void)
 		snprintf(fake_paths[i], sizeof fake_paths[i], "%s/%s", fake_root, RELS[i]);
 	fake_env = (struct sys_env){ fake_paths[0], fake_paths[1], fake_paths[2], fake_paths[3],
 				     fake_paths[4], fake_paths[5], fake_paths[6], fake_paths[7], fake_paths[8] };
-	fake_features[0] = 0;
 	fake_sh("mkdir -p sys/class/block dev/block efivars work && touch %s", "mountinfo");
 }
 
