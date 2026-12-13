@@ -289,11 +289,35 @@ static int write_data_image(struct run *r)
 	return failed ? -1 : 0;
 }
 
+/* Android installs apps with fs-verity (Play updates with a v4 signature need it), and ext4 offers it only when the
+ * partition has the verity feature; the data image the installer makes has it. A userdata/ folder on an ext4 made
+ * without it gets it here, and the encrypt feature too when the person asked for encrypted data (it holds encrypted
+ * files only on ext4 with the feature, #186). The features are switched on with the partition unmounted (tune2fs
+ * writes the superblock the kernel keeps in memory while it is mounted), then the partition is mounted again for the
+ * steps that follow. Without verity a failure is not fatal (the system then installs apps without fs-verity, #311); without encrypt it
+ * is, as encrypted data cannot be made. */
+static int enable_folder_features(struct run *r)
+{
+	char dev[PATH_MAX];
+	build_device(dev, sizeof dev, r, r->job->target->name);
+	if (r->job->ops->umount(r->job->env, r->target))
+		return -1;
+	r->target_mounted = 0;
+	const char *features = r->job->req.encrypt ? "verity,encrypt" : "verity";
+	int failed = r->job->ops->enable_features(r->job->env, dev, features);
+	if (failed)
+		log_line("could not turn on the ext4 features of the partition");
+	int remount_failed = mount_at(r, r->job->target->name, r->target, r->job->target->fs, &r->target_mounted);
+	return remount_failed || (failed && r->job->req.encrypt) ? -1 : 0;
+}
+
 /* Android's init gives /data its owner and label on boot. */
 static int write_data_folder(struct run *r)
 {
 	const char *dir = in_folder(r, "userdata");
-	return mkdir(dir, 0771) || chmod(dir, 0771) ? -1 : 0;
+	if (mkdir(dir, 0771) || chmod(dir, 0771))
+		return -1;
+	return strcmp(r->job->target->fs, "ext4") ? 0 : enable_folder_features(r);
 }
 
 static int keep_data(struct run *r)
@@ -306,20 +330,6 @@ static const struct {
 	const char *form;
 	int (*write)(struct run *);
 } DATA_WRITERS[] = { { "image", write_data_image }, { "folder", write_data_folder }, { "keep", keep_data } };
-
-/* A userdata/ folder holds encrypted files only on ext4, and only once the partition has the encrypt feature. The
- * feature is switched on with the partition unmounted (tune2fs writes the superblock the kernel keeps in memory
- * while it is mounted), then the partition is mounted again for the steps that follow. */
-static int enable_folder_encryption(struct run *r)
-{
-	char dev[PATH_MAX];
-	build_device(dev, sizeof dev, r, r->job->target->name);
-	if (r->job->ops->umount(r->job->env, r->target))
-		return -1;
-	r->target_mounted = 0;
-	int failed = r->job->ops->enable_encrypt(r->job->env, dev);
-	return mount_at(r, r->job->target->name, r->target, r->job->target->fs, &r->target_mounted) || failed ? -1 : 0;
-}
 
 static int is_encryptable_data(const struct run *r)
 {
@@ -334,12 +344,10 @@ static int write_encrypt_marker(struct run *r)
 	const char *dir = in_folder(r, "metadata");
 	char marker[PATH_MAX];
 	snprintf(marker, sizeof marker, "%s/%s", dir, ENCRYPT_MARKER);
-	/* The data image is made to hold encrypted files and an ext4 partition is given the feature; any other file
+	/* The data image is made to hold encrypted files and an ext4 partition is given the feature (write_data_folder); any other file
 	 * system cannot, so a marker left by an earlier install is removed for it. */
 	if (!r->job->req.encrypt || !is_encryptable_data(r))
 		return unlink(marker) && errno != ENOENT ? -1 : 0;
-	if (!strcmp(r->job->req.data_form, "folder") && enable_folder_encryption(r))
-		return -1;
 	/* pc-installd runs with init's umask 077: without the chmod the folder was 0700, closed to aconfigd (#275). */
 	if ((mkdir(dir, 0755) && errno != EEXIST) || chmod(dir, 0755))
 		return -1;

@@ -120,11 +120,11 @@ static int linux_make_ext4(const struct sys_env *env, const char *image)
 	return pid > 0 && waitpid(pid, &status, 0) == pid && WIFEXITED(status) && !WEXITSTATUS(status) ? 0 : -1;
 }
 
-static int linux_enable_encrypt(const struct sys_env *env, const char *dev)
+static int linux_enable_features(const struct sys_env *env, const char *dev, const char *features)
 {
 	pid_t pid = fork();
 	if (pid == 0) {
-		execlp(env->tune2fs, env->tune2fs, "-O", "encrypt", dev, (char *)NULL);
+		execlp(env->tune2fs, env->tune2fs, "-O", features, dev, (char *)NULL);
 		_exit(127);
 	}
 	int status = 0;
@@ -148,7 +148,7 @@ static int linux_fill_random(const struct sys_env *env, void *buf, size_t len)
 }
 
 static const struct sys_ops LINUX_OPS = { linux_mount, linux_umount, linux_mount_image, linux_find_loop_backing,
-					  linux_make_ext4, linux_mount_efivars, linux_fill_random, linux_enable_encrypt,
+					  linux_make_ext4, linux_mount_efivars, linux_fill_random, linux_enable_features,
 					  linux_mount_image_rw };
 
 static const struct sys_env LINUX_ENV = { "/sys", "/dev/block", EFIVARS_DIR, "/mnt/pc-installd",

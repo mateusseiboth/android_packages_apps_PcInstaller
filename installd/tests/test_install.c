@@ -196,6 +196,15 @@ static void extracts_the_system_and_makes_a_data_folder(void)
 	fake_teardown();
 }
 
+/* #311: apps are installed with fs-verity, which an ext4 gives only with the verity feature. */
+static void turns_on_verity_of_the_ext4_a_data_folder_sits_on(void)
+{
+	setup_machine();
+	CHECK_STR(install("folder", "folder", 0), "ok");
+	CHECK_STR(fake_features, "verity");
+	fake_teardown();
+}
+
 static void keeps_an_existing_boot_loader_at_the_fallback_path(void)
 {
 	setup_machine();
@@ -460,6 +469,7 @@ int main(void)
 	RUN(uninstalling_nothing_says_so);
 	RUN(installs_images_and_the_boot_entry);
 	RUN(extracts_the_system_and_makes_a_data_folder);
+	RUN(turns_on_verity_of_the_ext4_a_data_folder_sits_on);
 	RUN(keeps_an_existing_boot_loader_at_the_fallback_path);
 	RUN(a_reinstall_moves_the_boot_entry_from_grub_to_shim);
 	RUN(our_fallback_loader_is_brought_up_to_date);

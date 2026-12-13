@@ -29,8 +29,9 @@ struct sys_ops {
 	int (*mount_efivars)(const struct sys_env *env);
 	/* Random bytes from the kernel (the MOK password). */
 	int (*fill_random)(const struct sys_env *env, void *buf, size_t len);
-	/* Turns on the ext4 encrypt feature of the (unmounted) partition dev; nothing is encrypted by it alone. */
-	int (*enable_encrypt)(const struct sys_env *env, const char *dev);
+	/* Turns on ext4 features ("verity", "verity,encrypt") of the (unmounted) partition dev; nothing is encrypted by
+	 * encrypt alone, and verity only lets files be sealed (fs-verity). */
+	int (*enable_features)(const struct sys_env *env, const char *dev, const char *features);
 	/* Like mount_image, read-write: the first start's settings go into a new data image (NULL: not available). */
 	int (*mount_image_rw)(const struct sys_env *env, const char *file, const char *dir);
 };
