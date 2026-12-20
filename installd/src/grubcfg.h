@@ -33,6 +33,7 @@ struct entry_params {
 #define TRIES_FAILED "2"
 #define TRIES_KEEP "keep"
 #define PREVIOUS_KEY_SUFFIX "-previous" /* lineage-<id>-previous, in the submenu lineage-<id>-more */
+#define KSU_KEY_SUFFIX "-ksu"           /* lineage-<id>-ksu, the KernelSU entry in the same submenu */
 
 enum other_kind {
 	OTHER_EFI,         /* chainload an EFI loader on an ESP */
