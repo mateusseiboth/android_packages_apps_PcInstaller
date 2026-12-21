@@ -132,7 +132,11 @@ the device tree only adds both to `PRODUCT_PACKAGES`.
     "Start by default", "Hide" / "Show", and for an install other than the running one "Remove" after a
     confirmation that it cannot be undone: the install's files and folder go (`UNINSTALL`'s rules: files the
     user put there stay), or only its menu entry when its folder was not found. The time the menu waits is
-    3, 5, 10 or 30 seconds. pc-installd keeps these choices in every menu directory (`boot-menu.conf`) and
+    3, 5, 10 or 30 seconds. "Restart to this system" (any other system the menu shows, when every menu's GRUB
+    can write `grubenv`, the same condition as remembering the last choice) asks once, then pc-installd writes
+    `next_entry` and the computer restarts: GRUB starts that entry and empties `next_entry` with `save_env` before
+    it starts anything, so the starts after that go back to the usual default. On a tablet without its keyboard it is
+    the way to start another system. pc-installd keeps these choices in every menu directory (`boot-menu.conf`) and
     applies them each time it rebuilds a `grub.cfg`, so installs, updates, patches and removals keep them.
     Two more choices depend on the GRUB that sits on the ESP (see "The loaders on the ESP"): "Remember the last
     choice" and "Text size" (Automatic, Small, Medium, Large, Extra large: 16, 24, 32, 40 px) with a "Use the menu theme" switch under it (`theme=0` in `boot-menu.conf`; off with the size on Automatic keeps the plain firmware-console menu, off with a chosen size keeps that font without the theme). Both are offered only
@@ -226,7 +230,9 @@ Every menu directory (EFI/LineageOS, pc-grub)
     grub.cfg                     rebuilt from all entries + the other systems found + (UEFI) firmware settings
     boot-menu.conf               the startup menu page's choices (timeout=, default=<id>, hidden=<id>, menu=, remember= (kept in a 1024-byte `grubenv` next to grub.cfg, created by pc-installd on ext4/vfat only; the entries call `save_env` only when that file exists), title=, params=, copy=, order= and options= lines),
                                  written into every menu directory; a new menu directory gets a copy
-    grubenv                      also the start check's counts, lineage_<id>_tries (kept while the file is whole)
+    grubenv                      also the start check's counts, lineage_<id>_tries (kept while the file is whole),
+                                 and next_entry ("Restart to this system", SET_NEXT_BOOT); kept in every menu
+                                 GRUB can write (ext4/vfat, and on UEFI a GRUB with save_env)
 ```
 
 **The start check** (like ChromeOS's slot tries; `grubcfg.h`). An update (`APPLY_PACKAGE` of an update, or an install
@@ -407,6 +413,7 @@ data lines, then `OK` or `ERR code=<error>`.
 | `ADD_BOOT_COPY base= name= params=` | `OK key=copy-N` | a copy of the install entry `base` with its own title and parameters (`bad_request` unless `base` is an install in the menu); `menu_failed` when the table is full |
 | `REMOVE_BOOT_COPY key=` | none | removes a copy; `bad_request` for any other entry |
 | `SET_BOOT_ORDER key= to=` | none | moves the entry to position `to` (0 is first) of the menu; the whole order is kept |
+| `SET_NEXT_BOOT key=` | none | "Restart to this system": rebuilds every menu (so each `grub.cfg` reads `next_entry` and each menu has its `grubenv`), then sets `next_entry=<key>` in every menu's `grubenv`; GRUB starts that entry at the next start only. `bad_request` for a key the menu does not show (hidden, or an install without an entry), `no_env` when a menu sits where GRUB cannot write `grubenv` (`remember_ok=0`), `no_menu`, `menu_failed`; the app restarts the computer after `OK` |
 | `SET_BOOT_TRIES state=done/retry/keep` | none | the start check of the running install in every menu's `grubenv`: `done` ends the count (a start completed; `pc-installd --boot-done` sends it), `retry` gives the new system two more starts, `keep` leaves the previous system starting without the message; `not_installed` in the live session, `menu_failed` when a menu cannot be written |
 | `REMOVE_INSTALL id=` | `PROGRESS step=prepare/remove/boot/finish percent=` | removes the install with that id like `UNINSTALL`, found by its `install-<id>.id`; when its folder was not found, only its entries leave the menus. `running_system` for the running install, `not_installed` for an unknown id |
 

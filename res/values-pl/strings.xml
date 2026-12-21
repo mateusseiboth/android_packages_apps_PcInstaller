@@ -209,6 +209,7 @@
     <string name="download_connecting">Łączenie…</string>
     <string name="download_checking">Sprawdzanie pobranego pliku</string>
     <string name="error_no_menu">Ten komputer nie ma menu rozruchowego LineageOS.</string>
+    <string name="error_no_env">Menu rozruchowe nie może tu wybrać następnego uruchomienia. Zaktualizowanie systemu może to umożliwić.</string>
     <string name="boot_menu_title">Menu rozruchowe</string>
     <string name="boot_menu_hint">Wybierz, który system ma uruchamiać się jako pierwszy, i usuń stare instalacje z menu.</string>
     <string name="boot_menu_open">Zarządzaj menu rozruchowym</string>
@@ -219,6 +220,10 @@
     <string name="boot_entries_section">Systemy</string>
     <string name="boot_entry_place">Folder %1$s na %2$s</string>
     <string name="boot_make_default">Uruchamiaj domyślnie</string>
+    <string name="boot_restart_to">Uruchom ponownie w tym systemie</string>
+    <string name="boot_restart_to_title">Uruchomić ponownie w %1$s?</string>
+    <string name="boot_restart_to_body">Komputer uruchomi się ponownie i raz uruchomi %1$s. Kolejne uruchomienia wrócą do zwykłej pozycji.</string>
+    <string name="boot_restart_confirm">Uruchom ponownie</string>
     <string name="boot_hide">Ukryj</string>
     <string name="boot_show">Pokaż</string>
     <string name="boot_remove_title">Usunąć ten system LineageOS?</string>

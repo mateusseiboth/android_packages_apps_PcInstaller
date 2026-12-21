@@ -494,6 +494,11 @@ class InstallerViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun chooseBootDefault(entry: BootEntry) = changeBootMenu { it.setBootDefault(entry.key) }
 
+    /** "Restart to": GRUB starts the entry at the next start only (pc-installd's SET_NEXT_BOOT), then the restart. */
+    fun restartTo(entry: BootEntry, reboot: () -> Unit) = runDaemon(FlowEvent::BootMenuFailed) { client ->
+        client.setNextBoot(entry.key).fold({ reboot(); loadBootMenu(client) }, FlowEvent::BootMenuFailed)
+    }
+
     fun chooseBootTimeout(seconds: Int) = changeBootMenu { it.setBootTimeout(seconds) }
 
     fun hideBootEntry(entry: BootEntry, hidden: Boolean) = changeBootMenu { it.hideBootEntry(entry.key, hidden) }

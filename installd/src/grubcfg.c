@@ -202,19 +202,20 @@ static void put_tries_names(struct writer *w, const struct menu_choice *c)
 	}
 }
 
-/* The menu's grubenv next to grub.cfg (root is the partition holding the menu here) keeps the last entry started
- * and the start check's counts. A submenu sees only exported variables: the previous system's entry, in "more
- * options", passes its install's count on. */
+/* The menu's grubenv next to grub.cfg (root is the partition holding the menu here) keeps the last entry started,
+ * the start check's counts and next_entry, the entry "Restart to" on the startup menu page chose for the next start
+ * only: GRUB empties it before starting anything. A submenu sees only exported variables: the previous system's
+ * entry, in "more options", passes its install's count on. */
 static void put_env(struct writer *w, const struct menu_choice *c)
 {
 	char text[512];
-	if (!c->menu_dir || (!c->is_remembered && !c->checked_count))
+	if (!c->menu_dir)
 		return;
 	snprintf(text, sizeof text, "set menu_env=\"($root)/%s/grubenv\"\nif [ -f \"${menu_env}\" ]; then load_env -f \"${menu_env}\"%s",
 		 c->menu_dir, c->is_remembered ? " saved_entry" : "");
 	put(w, text);
 	put_tries_names(w, c);
-	put(w, "; fi\n");
+	put(w, " next_entry; fi\n");
 	if (c->checked_count) {
 		put(w, "export");
 		put_tries_names(w, c);
@@ -222,6 +223,8 @@ static void put_env(struct writer *w, const struct menu_choice *c)
 	}
 	if (c->is_remembered)
 		put(w, "if [ -n \"${saved_entry}\" ]; then set default=\"${saved_entry}\"; fi\n");
+	put(w, "if [ -n \"${next_entry}\" ]; then set default=\"${next_entry}\"; set next_entry=; "
+	       "save_env -f \"${menu_env}\" next_entry; fi\n");
 }
 
 /* An install whose last two starts never completed: when it is the entry that would start, the previous system

@@ -104,6 +104,9 @@ class InstallerClient(private val transport: Transport) {
     fun setBootTheme(themed: Boolean): DaemonResult<Unit> =
         request("SET_BOOT_MENU", "theme" to FLAGS.getValue(themed)) { }
 
+    /** "Restart to": the entry GRUB starts at the next start only (next_entry in grubenv); the caller then restarts. */
+    fun setNextBoot(key: String): DaemonResult<Unit> = request("SET_NEXT_BOOT", "key" to key) { }
+
     /** Kernel options added to every LineageOS start (the install's entry and its previous system); empty clears them. */
     fun setBootOptions(options: String): DaemonResult<Unit> = request("SET_BOOT_MENU", "options" to options) { }
 

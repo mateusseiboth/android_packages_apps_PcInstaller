@@ -219,6 +219,7 @@
     <string name="download_connecting">Conectando…</string>
     <string name="download_checking">Verificando o arquivo baixado</string>
     <string name="error_no_menu">Este computador não tem o menu de inicialização do LineageOS.</string>
+    <string name="error_no_env">O menu de inicialização não consegue escolher a próxima inicialização aqui. Aplicar uma atualização do sistema pode habilitar.</string>
     <string name="boot_menu_title">Menu de inicialização</string>
     <string name="boot_menu_hint">Escolha qual sistema inicia primeiro e remova instalações antigas do menu.</string>
     <string name="boot_menu_open">Gerenciar o menu de inicialização</string>
@@ -229,6 +230,10 @@
     <string name="boot_entries_section">Sistemas</string>
     <string name="boot_entry_place">Pasta %1$s em %2$s</string>
     <string name="boot_make_default">Iniciar por padrão</string>
+    <string name="boot_restart_to">Reiniciar neste sistema</string>
+    <string name="boot_restart_to_title">Reiniciar em %1$s?</string>
+    <string name="boot_restart_to_body">O computador reinicia agora e inicia %1$s uma vez. As próximas inicializações voltam à opção de sempre.</string>
+    <string name="boot_restart_confirm">Reiniciar</string>
     <string name="boot_hide">Ocultar</string>
     <string name="boot_show">Mostrar</string>
     <string name="boot_remove_title">Remover este LineageOS?</string>

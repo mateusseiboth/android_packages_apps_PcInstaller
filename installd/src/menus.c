@@ -411,7 +411,7 @@ int rebuild_menu_with(const char *dir, const char *others, const char *default_i
 					      is_efi && !settings->is_theme_off && (t->caps & GRUB_CAP_THEME), checked,
 					      checked_count, (t->caps & GRUB_CAP_SLEEP) != 0 };
 		failed = save_menu(dir, (const char *const *)blocks, total, "", &choice, is_efi) ||
-			 keep_grubenv(dir, can_remember && (settings->is_remembered || checked_count));
+			 keep_grubenv(dir, can_remember);
 	}
 	free(settings);
 	free(texts);

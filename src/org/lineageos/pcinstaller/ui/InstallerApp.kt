@@ -164,6 +164,7 @@ fun InstallerApp(viewModel: InstallerViewModel, isLive: Boolean, onReboot: () ->
         cancelDownload = viewModel::cancelDownload,
         openBootMenu = viewModel::openBootMenu,
         chooseBootDefault = viewModel::chooseBootDefault,
+        restartTo = { viewModel.restartTo(it, onReboot) },
         chooseBootTimeout = viewModel::chooseBootTimeout,
         hideBootEntry = viewModel::hideBootEntry,
         setBootMenuHidden = viewModel::setBootMenuHidden,

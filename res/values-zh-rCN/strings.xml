@@ -219,6 +219,7 @@
     <string name="download_connecting">正在连接…</string>
     <string name="download_checking">正在校验下载的文件</string>
     <string name="error_no_menu">此电脑没有 LineageOS 启动菜单。</string>
+    <string name="error_no_env">启动菜单无法在这里选择下次启动的系统，安装一次系统更新可能会启用此功能。</string>
     <string name="boot_menu_title">启动菜单</string>
     <string name="boot_menu_hint">选择默认优先启动的系统，并从菜单中移除旧的安装。</string>
     <string name="boot_menu_open">管理启动菜单</string>
@@ -229,6 +230,10 @@
     <string name="boot_entries_section">系统列表</string>
     <string name="boot_entry_place">%2$s 上的文件夹 %1$s</string>
     <string name="boot_make_default">设为默认启动</string>
+    <string name="boot_restart_to">重启到此系统</string>
+    <string name="boot_restart_to_title">重启到 %1$s？</string>
+    <string name="boot_restart_to_body">电脑将立即重启，并启动一次 %1$s。之后的启动会恢复为平常的选项。</string>
+    <string name="boot_restart_confirm">重启</string>
     <string name="boot_hide">隐藏</string>
     <string name="boot_show">显示</string>
     <string name="boot_remove_title">要移除此 LineageOS 吗？</string>

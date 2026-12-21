@@ -222,6 +222,8 @@ data class BootEntry(
     /** pc-installd refuses the running install; removing one whose folder is gone only drops its entry. */
     val isRemovable: Boolean get() = isInstall && !isRunning
     val canBeDefault: Boolean get() = isInMenu && !isDefault && !isHidden
+    /** "Restart to": a system the menu shows, other than the one running now. */
+    val canBeStartedNext: Boolean get() = isInMenu && !isHidden && !isRunning
     /** The running install stays in the menu: it is the way back here. */
     val canBeHidden: Boolean get() = isInMenu && !isRunning
 }
@@ -292,6 +294,8 @@ enum class InstallError(val code: String) {
     RUNNING_SYSTEM("running_system"),
     NO_UPDATE_SOURCE("no_update_source"),
     NO_MENU("no_menu"),
+    /** SET_NEXT_BOOT: a menu sits where GRUB cannot write grubenv, or its GRUB has no save_env. */
+    NO_ENV("no_env"),
     IO_ERROR("io_error"),
     BAD_PACKAGE("bad_package"),
     BAD_SIGNATURE("bad_signature"),

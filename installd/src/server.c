@@ -1110,6 +1110,28 @@ static const char *change_order(const struct request *q, const struct boot_menu 
 
 static const char *handle_set_boot_order(const struct request *q) { return run_menu_change(q, change_order); }
 
+/* "Restart to": only an entry the menu shows, and only where GRUB can empty next_entry again after the start. */
+static const char *check_next_entry(const struct request *q, const struct boot_menu *m, struct menu_settings *s)
+{
+	const char *key = find_field(q->m, "key");
+	if (!key || !is_choosable(find_boot_entry(m, key)) || is_hidden_entry(s, key))
+		return "bad_request";
+	return can_remember_in_menus(m) ? NULL : "no_env";
+}
+
+/* The rebuild first, so every grub.cfg reads next_entry and every menu has its grubenv; then the key in each. */
+static const char *handle_set_next_boot(const struct request *q)
+{
+	const char *error = run_menu_change(q, check_next_entry);
+	if (error)
+		return error;
+	int has_menus = 0;
+	struct boot_menu *m = read_request_menu(q, &has_menus);
+	error = !m ? "io_error" : apply_next_entry(q->s->env, q->s->ops, &m->scan, find_field(q->m, "key")) ? "menu_failed" : NULL;
+	free(m);
+	return error;
+}
+
 /* Its folder is gone (or on a disk that cannot be read now): only the menu entry goes. */
 static const char *forget_install(const struct request *q, const struct boot_entry *e)
 {
@@ -1210,7 +1232,7 @@ static const struct {
 	{ "HIDE_BOOT_ENTRY", handle_hide_boot_entry },
 	{ "SET_BOOT_ENTRY", handle_set_boot_entry }, { "ADD_BOOT_COPY", handle_add_boot_copy },
 	{ "REMOVE_BOOT_COPY", handle_remove_boot_copy }, { "SET_BOOT_ORDER", handle_set_boot_order }, { "REMOVE_INSTALL", handle_remove_install },
-	{ "SET_BOOT_TRIES", handle_set_boot_tries },
+	{ "SET_BOOT_TRIES", handle_set_boot_tries }, { "SET_NEXT_BOOT", handle_set_next_boot },
 };
 
 static const char *dispatch(const struct request *q)

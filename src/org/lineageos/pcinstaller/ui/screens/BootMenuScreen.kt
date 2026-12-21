@@ -39,6 +39,7 @@ import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.InstallDesktop
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PowerSettingsNew
+import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Storage
@@ -184,6 +185,7 @@ fun BootMenuScreen(state: FlowState, busy: Boolean, actions: Actions) {
 @Composable
 private fun BootMenuContent(menu: BootMenu, busy: Boolean, actions: Actions) {
     var edit by remember { mutableStateOf<BootEdit?>(null) }
+    var restartTarget by remember { mutableStateOf<BootEntry?>(null) }
     if (menu.menus == 0) Note(stringResource(R.string.error_no_menu))
     if (menu.menus > 0) {
         CardGrid(380.dp, listOf(
@@ -195,8 +197,16 @@ private fun BootMenuContent(menu: BootMenu, busy: Boolean, actions: Actions) {
     }
     ContentCard(title = stringResource(R.string.boot_entries_section), icon = Icons.Rounded.Computer, accent = Accent.SECONDARY) {
         CardGrid(460.dp, menu.entries.mapIndexed { index, entry ->
-            composable { BootEntryTile(entry, index, menu.entries.size, busy, actions) { edit = it } }
+            composable {
+                BootEntryTile(entry, index, menu.entries.size, busy, menu.canRememberChoice, actions,
+                    onRestart = { restartTarget = it }) { edit = it }
+            }
         }, gap = 10.dp)
+    }
+    restartTarget?.let { target ->
+        AskDialog(Icons.Rounded.RestartAlt, stringResource(R.string.boot_restart_to_title, target.shownTitle),
+            stringResource(R.string.boot_restart_to_body, target.shownTitle), stringResource(R.string.boot_restart_confirm),
+            onConfirm = { restartTarget = null; actions.restartTo(target) }, onCancel = { restartTarget = null })
     }
     edit?.let { target ->
         BootEditDialog(target, onDismiss = { edit = null }) { name, params ->
@@ -287,7 +297,10 @@ private fun BootOptionsCard(menu: BootMenu, busy: Boolean, actions: Actions) {
 /** One system of the menu: its kind, name, state pills and where it lives, then what can be done with it. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun BootEntryTile(entry: BootEntry, index: Int, count: Int, busy: Boolean, actions: Actions, onEdit: (BootEdit) -> Unit) {
+private fun BootEntryTile(
+    entry: BootEntry, index: Int, count: Int, busy: Boolean, canStartNext: Boolean, actions: Actions,
+    onRestart: (BootEntry) -> Unit, onEdit: (BootEdit) -> Unit,
+) {
     val accent = Accent.ERROR.takeIf { entry.isInstall && !entry.isFound }
         ?: Accent.TERTIARY.takeIf { entry.isCopy } ?: Accent.PRIMARY.takeIf { entry.isInstall } ?: Accent.NEUTRAL
     ActionTile(isSelected = entry.isDefault) {
@@ -299,7 +312,7 @@ private fun BootEntryTile(entry: BootEntry, index: Int, count: Int, busy: Boolea
             }
             if (entry.isFound) Hint(stringResource(R.string.boot_entry_place, entry.folder, entry.partition))
             if (entry.params.isNotEmpty()) Hint(entry.params)
-            BootEntryButtons(entry, busy, actions, onEdit)
+            BootEntryButtons(entry, busy, canStartNext, actions, onRestart, onEdit)
         }
         BootMoveButtons(entry, index, count, busy, actions)
     }
@@ -319,8 +332,17 @@ private fun BootMoveButtons(entry: BootEntry, index: Int, count: Int, busy: Bool
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun BootEntryButtons(entry: BootEntry, busy: Boolean, actions: Actions, onEdit: (BootEdit) -> Unit) {
+private fun BootEntryButtons(
+    entry: BootEntry, busy: Boolean, canStartNext: Boolean, actions: Actions, onRestart: (BootEntry) -> Unit,
+    onEdit: (BootEdit) -> Unit,
+) {
     FlowRow(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        // The daemon writes next_entry only where every menu's GRUB can empty it again (remember_ok).
+        if (canStartNext && entry.canBeStartedNext) {
+            FilledTonalButton(onClick = { onRestart(entry) }, enabled = !busy) {
+                IconLabel(Icons.Rounded.RestartAlt, stringResource(R.string.boot_restart_to))
+            }
+        }
         if (entry.canBeDefault) {
             FilledTonalButton(onClick = { actions.chooseBootDefault(entry) }, enabled = !busy) {
                 IconLabel(Icons.Rounded.Star, stringResource(R.string.boot_make_default))

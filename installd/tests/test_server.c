@@ -1,6 +1,7 @@
 #include <sys/stat.h>
 
 #include "check.h"
+#include "grubenv.h"
 #include "efiboot.h"
 #include "mok.h"
 #include "fakesys.h"
@@ -253,6 +254,42 @@ static void uninstall_removes_an_install(void)
 }
 
 /* The same machine after a reboot into the installed system, with the USB drive still plugged in. */
+/* The installed system's menu entry key, read from BOOT_MENU. */
+static void read_install_key(char *out, size_t cap)
+{
+	CHECK_STR(send("BOOT_MENU\n"), "OK\n");
+	int i = find_reply("ENTRY", "kind", "lineage");
+	CHECK(i >= 0);
+	snprintf(out, cap, "%s", i >= 0 ? field(i, "key") : "");
+}
+
+static void restart_to_sets_the_next_start_once(void)
+{
+	setup_machine();
+	fake_sh("printf 'G save_env' > %s", "mnt-sdb1/lineage/grubx64.efi");
+	CHECK_STR(send("INSTALL part=sda3 folder=lineage system=image data=folder\n"), "OK\n");
+	char key[96], line[160], value[96] = "";
+	read_install_key(key, sizeof key);
+	CHECK_STR(send("SET_NEXT_BOOT key=other-0000\n"), "ERR code=bad_request\n");
+	CHECK_STR(send("SET_NEXT_BOOT\n"), "ERR code=bad_request\n");
+	snprintf(line, sizeof line, "SET_NEXT_BOOT key=%s\n", key);
+	CHECK_STR(send(line), "OK\n");
+	CHECK(!read_grubenv_var(fake_path("mnt-sda1/EFI/LineageOS/grubenv"), "next_entry", value, sizeof value));
+	CHECK_STR(value, key);
+	fake_teardown();
+}
+
+static void restart_to_needs_a_grub_that_can_write_grubenv(void)
+{
+	setup_machine();
+	CHECK_STR(send("INSTALL part=sda3 folder=lineage system=image data=folder\n"), "OK\n");
+	char key[96], line[160];
+	read_install_key(key, sizeof key);
+	snprintf(line, sizeof line, "SET_NEXT_BOOT key=%s\n", key);
+	CHECK_STR(send(line), "ERR code=no_env\n");
+	fake_teardown();
+}
+
 static void setup_installed(void)
 {
 	setup_machine();
@@ -337,6 +374,8 @@ RUN(dropping_the_previous_system_needs_a_running_install);
 	RUN(check_validates_a_plan);
 	RUN(inspect_reports_an_existing_install);
 	RUN(install_streams_progress_and_finishes);
+	RUN(restart_to_sets_the_next_start_once);
+	RUN(restart_to_needs_a_grub_that_can_write_grubenv);
 	RUN(install_refuses_an_invalid_plan);
 	RUN(unknown_or_malformed_requests_are_refused);
 	RUN(without_a_live_source_nothing_installs);

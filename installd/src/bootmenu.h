@@ -60,6 +60,10 @@ int apply_menu_entry(const struct sys_env *env, const struct sys_ops *ops, const
  * completed, TRIES_KEEP when the person keeps the previous system. -1 when a menu could not be mounted or written. */
 int apply_install_tries(const struct sys_env *env, const struct sys_ops *ops, const struct machine_scan *s,
 			const char *id, const char *value);
+/* "Restart to": the menu entry key GRUB starts at the next start only (next_entry, emptied by GRUB as it reads it),
+ * in the grubenv of every menu of the scan that keeps one. -1 when a menu could not be mounted or written. */
+int apply_next_entry(const struct sys_env *env, const struct sys_ops *ops, const struct machine_scan *s,
+		     const char *key);
 /* A menu left without installs is removed, with the GRUB we put next to it. */
 int drop_menu_entry(const struct sys_env *env, const struct sys_ops *ops, const struct machine_scan *s,
 		    const char *id);

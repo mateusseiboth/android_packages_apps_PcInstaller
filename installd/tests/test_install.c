@@ -4,6 +4,8 @@
 #include "disks.h"
 #include "efiboot.h"
 #include "fakesys.h"
+#include "bootmenu.h"
+#include "grubenv.h"
 #include "install.h"
 #include "util.h"
 
@@ -346,6 +348,40 @@ static void every_install_is_in_the_one_menu(void)
 	fake_teardown();
 }
 
+/* "Restart to" (the startup menu page): next_entry in the menu's grubenv is the default of the next start only. */
+static void the_next_start_can_be_chosen_once(void)
+{
+	setup_machine();
+	fake_sh("printf 'GRUB save_env' > %s", "mnt-sdb1/lineage/grubx64.efi");
+	CHECK_STR(install_as("lineage", "aaaa", "image", "folder", 1), "ok");
+	CHECK(exists("mnt-sda1/EFI/LineageOS/grubenv"));
+	char text[16384], value[64] = "";
+	read_rel("mnt-sda1/EFI/LineageOS/grub.cfg", text, sizeof text);
+	CHECK(strstr(text, " next_entry; fi\n") != NULL);
+	CHECK(strstr(text, "if [ -n \"${next_entry}\" ]; then set default=\"${next_entry}\"; set next_entry=; "
+			   "save_env -f \"${menu_env}\" next_entry; fi\n") != NULL);
+	CHECK(is_valid_grub_script("mnt-sda1/EFI/LineageOS/grub.cfg"));
+	struct machine_scan *s = malloc(sizeof *s);
+	scan_machine(&fake_env, &FAKE_OPS, parts, 4, s);
+	CHECK(!apply_next_entry(&fake_env, &FAKE_OPS, s, "lineage-aaaa"));
+	CHECK(!read_grubenv_var(fake_path("mnt-sda1/EFI/LineageOS/grubenv"), "next_entry", value, sizeof value));
+	CHECK_STR(value, "lineage-aaaa");
+	free(s);
+	fake_teardown();
+}
+
+/* A GRUB without save_env cannot clear next_entry after the start: no grubenv, no next_entry. */
+static void a_grub_without_save_env_offers_no_next_start(void)
+{
+	setup_machine();
+	CHECK_STR(install_as("lineage", "aaaa", "image", "folder", 1), "ok");
+	CHECK(!exists("mnt-sda1/EFI/LineageOS/grubenv"));
+	char text[16384];
+	read_rel("mnt-sda1/EFI/LineageOS/grub.cfg", text, sizeof text);
+	CHECK(strstr(text, "next_entry") == NULL);
+	fake_teardown();
+}
+
 static void the_menu_offers_the_other_systems(void)
 {
 	setup_machine();
@@ -452,6 +488,8 @@ int main(void)
 {
 	RUN(every_install_is_in_the_one_menu);
 	RUN(the_menu_offers_the_other_systems);
+	RUN(the_next_start_can_be_chosen_once);
+	RUN(a_grub_without_save_env_offers_no_next_start);
 	RUN(a_bios_computer_gets_grub_in_the_disk_gap);
 	RUN(uninstalling_removes_the_install_its_entry_and_our_boot_loader);
 	RUN(uninstalling_one_install_keeps_the_others);

@@ -219,6 +219,7 @@
     <string name="download_connecting">Подключение…</string>
     <string name="download_checking">Проверка загруженного файла</string>
     <string name="error_no_menu">На этом компьютере нет меню загрузки LineageOS.</string>
+    <string name="error_no_env">Меню загрузки не может выбрать следующий запуск здесь. Возможно, станет доступно после обновления системы.</string>
     <string name="boot_menu_title">Меню загрузки</string>
     <string name="boot_menu_hint">Выберите, какая система запускается первой, и удалите старые установки из меню.</string>
     <string name="boot_menu_open">Настроить меню загрузки</string>
@@ -229,6 +230,10 @@
     <string name="boot_entries_section">Системы</string>
     <string name="boot_entry_place">Папка %1$s на %2$s</string>
     <string name="boot_make_default">Запускать по умолчанию</string>
+    <string name="boot_restart_to">Перезагрузить в эту систему</string>
+    <string name="boot_restart_to_title">Перезагрузить в %1$s?</string>
+    <string name="boot_restart_to_body">Компьютер перезагрузится и один раз запустит %1$s. Следующие запуски вернутся к обычному пункту.</string>
+    <string name="boot_restart_confirm">Перезагрузить</string>
     <string name="boot_hide">Скрыть</string>
     <string name="boot_show">Показать</string>
     <string name="boot_remove_title">Удалить эту LineageOS?</string>

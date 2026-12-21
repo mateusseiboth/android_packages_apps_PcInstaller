@@ -59,6 +59,8 @@ class Actions(
     val cancelDownload: () -> Unit,
     val openBootMenu: () -> Unit,
     val chooseBootDefault: (BootEntry) -> Unit,
+    /** "Restart to": the entry starts once at the next start, and the computer restarts now. */
+    val restartTo: (BootEntry) -> Unit,
     val chooseBootTimeout: (Int) -> Unit,
     val hideBootEntry: (BootEntry, Boolean) -> Unit,
     val setBootMenuHidden: (Boolean) -> Unit,

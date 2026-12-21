@@ -241,12 +241,12 @@ int apply_install_entry(const struct sys_env *env, const struct sys_ops *ops, co
 
 /* ---- the start check (grubcfg.h) ----------------------------------------------------- */
 
-int apply_install_tries(const struct sys_env *env, const struct sys_ops *ops, const struct machine_scan *s,
-			const char *id, const char *value)
+/* name=value (NULL removes it) in the grubenv of every menu of the scan that keeps one. */
+static int apply_menu_var(const struct sys_env *env, const struct sys_ops *ops, const struct machine_scan *s,
+			  const char *name, const char *value)
 {
-	char mounted[PATH_MAX], path[PATH_MAX * 2], name[MENU_KEY_MAX + 16];
+	char mounted[PATH_MAX], path[PATH_MAX * 2];
 	int failed = 0;
-	build_tries_name(name, sizeof name, id);
 	build_mount_dir(mounted, sizeof mounted, env, "tries");
 	for (int i = 0; i < s->place_count; i++) {
 		const struct menu_place *place = &s->places[i];
@@ -259,6 +259,20 @@ int apply_install_tries(const struct sys_env *env, const struct sys_ops *ops, co
 		ops->umount(env, mounted);
 	}
 	return failed ? -1 : 0;
+}
+
+int apply_install_tries(const struct sys_env *env, const struct sys_ops *ops, const struct machine_scan *s,
+			const char *id, const char *value)
+{
+	char name[MENU_KEY_MAX + 16];
+	build_tries_name(name, sizeof name, id);
+	return apply_menu_var(env, ops, s, name, value);
+}
+
+int apply_next_entry(const struct sys_env *env, const struct sys_ops *ops, const struct machine_scan *s,
+		     const char *key)
+{
+	return apply_menu_var(env, ops, s, "next_entry", key);
 }
 
 /* ---- the loaders ---------------------------------------------------------------------- */

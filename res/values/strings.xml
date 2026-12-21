@@ -220,6 +220,7 @@
     <string name="download_connecting">Connecting…</string>
     <string name="download_checking">Checking the downloaded file</string>
     <string name="error_no_menu">This computer has no LineageOS startup menu.</string>
+    <string name="error_no_env">The startup menu cannot choose the next start here. Applying a system update may enable it.</string>
     <string name="boot_menu_title">Startup menu</string>
     <string name="boot_menu_hint">Choose which system starts first and remove old installs from the menu.</string>
     <string name="boot_menu_open">Manage the startup menu</string>
@@ -230,6 +231,10 @@
     <string name="boot_entries_section">Systems</string>
     <string name="boot_entry_place">Folder %1$s on %2$s</string>
     <string name="boot_make_default">Start by default</string>
+    <string name="boot_restart_to">Restart to this system</string>
+    <string name="boot_restart_to_title">Restart to %1$s?</string>
+    <string name="boot_restart_to_body">The computer restarts now and starts %1$s once. The next starts go back to the usual entry.</string>
+    <string name="boot_restart_confirm">Restart</string>
     <string name="boot_hide">Hide</string>
     <string name="boot_show">Show</string>
     <string name="boot_remove_title">Remove this LineageOS?</string>

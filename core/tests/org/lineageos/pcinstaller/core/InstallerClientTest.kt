@@ -149,6 +149,23 @@ class InstallerClientTest {
     }
 
     @Test
+    fun restartToSendsTheEntryForTheNextStart() {
+        val t = ScriptedTransport(mapOf("SET_NEXT_BOOT" to listOf("OK")))
+        assertEquals(DaemonResult.Ok(Unit), InstallerClient(t).setNextBoot("lineage-aa"))
+        assertEquals("SET_NEXT_BOOT key=lineage-aa\n", t.sent.single())
+        assertEquals(InstallError.NO_ENV, InstallError.fromCode("no_env"))
+    }
+
+    @Test
+    fun onlyAnotherShownEntryCanBeStartedNext() {
+        val entry = BootEntry(key = "lineage-aa", isInstall = true, title = "LineageOS")
+        assertEquals(true, entry.canBeStartedNext)
+        assertEquals(false, entry.copy(isRunning = true).canBeStartedNext)
+        assertEquals(false, entry.copy(isHidden = true).canBeStartedNext)
+        assertEquals(false, entry.copy(isInMenu = false).canBeStartedNext)
+    }
+
+    @Test
     fun readsAnExistingInstall() {
         val t = ScriptedTransport(mapOf("INSPECT" to listOf("STATE system=1 data=1 old=7", "OK")))
         assertEquals(DaemonResult.Ok(InstallState(hasSystem = true, hasData = true, oldSystemBytes = 7)),
@@ -164,7 +181,7 @@ class InstallerClientTest {
     fun aFullDiskReportsWhichPartitionAndHowMuchIsMissing() {
         val t = ScriptedTransport(mapOf("APPLY_PACKAGE" to listOf(
             "ROOM disk=nvme0n1p9 free=1000 need=6000 old=5000", "ERR code=no_room")))
-        val result = InstallerClient(t).applyPackage(FileDescriptor(), "pt-BR") { _, _ -> }
+        val result = InstallerClient(t).applyPackage(FileDescriptor(), "pt-BR", { _, _ -> })
         assertEquals(DaemonResult.Failed(InstallError.NO_ROOM, RoomShortage("nvme0n1p9", 1000, 6000, 5000)), result)
         assertEquals(5000L, (result as DaemonResult.Failed).room?.missing)
         assertEquals(true, result.room?.isFixedByDroppingPrevious)
