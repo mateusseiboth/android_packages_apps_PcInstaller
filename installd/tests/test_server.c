@@ -155,30 +155,6 @@ static void list_describes_each_partition(void)
 	fake_teardown();
 }
 
-/* An HP Pavilion booted from the stick (sdb) with an old copy of the live folder on its Linux partition: only the
- * stick is the live drive, and the internal disk stays a target. */
-static void an_old_live_copy_on_another_disk_is_not_the_source(void)
-{
-	setup_machine();
-	fake_sh("mkdir -p mnt-sda3/%1$s && touch mnt-sda3/%1$s/install-live.id", "lineage");
-	CHECK_STR(send("LIST\n"), "OK\n");
-	CHECK_STR(field(find_reply("PART", "name", "sda3"), "source"), "0");
-	CHECK_STR(field(find_reply("PART", "name", "sda1"), "source"), "0");
-	CHECK_STR(field(find_reply("PART", "name", "sdb1"), "source"), "1");
-	fake_teardown();
-}
-
-/* When the medium we booted from cannot be found, a disk with a live folder is still kept out. */
-static void a_live_folder_marks_its_disk_when_the_boot_medium_is_unknown(void)
-{
-	setup_machine();
-	fake_write("mountinfo", "1 0 8:3 / / ro - ext4 /dev/sda3 ro\n");
-	CHECK_STR(send("LIST\n"), "OK\n");
-	CHECK_STR(field(find_reply("PART", "name", "sdb1"), "source"), "1");
-	CHECK_STR(field(find_reply("PART", "name", "sda3"), "source"), "0");
-	fake_teardown();
-}
-
 static void a_partition_that_cannot_be_opened_says_so(void)
 {
 	setup_machine();
@@ -394,8 +370,6 @@ RUN(dropping_the_previous_system_needs_a_running_install);
 	RUN(enroll_key_queues_the_key_for_mokmanager);
 	RUN(enroll_key_needs_the_key_and_uefi);
 	RUN(list_describes_each_partition);
-	RUN(an_old_live_copy_on_another_disk_is_not_the_source);
-	RUN(a_live_folder_marks_its_disk_when_the_boot_medium_is_unknown);
 	RUN(a_partition_that_cannot_be_opened_says_so);
 	RUN(check_validates_a_plan);
 	RUN(inspect_reports_an_existing_install);

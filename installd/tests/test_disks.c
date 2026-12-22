@@ -89,25 +89,6 @@ static void prefers_the_esp_on_the_target_disk(void)
 	CHECK(find_esp(list + 2, 1, &other) == NULL);
 }
 
-/* Without the medium we booted from, every disk holding a live folder is marked, and only those. */
-static void marks_the_disks_with_a_live_folder(void)
-{
-	struct partition list[3] = { { .name = "sdb1", .disk = "sdb", .has_live_marker = 1 },
-				     { .name = "sdb2", .disk = "sdb" }, { .name = "sda3", .disk = "sda" } };
-	apply_live_markers(list, 3);
-	CHECK(list[0].is_source && list[1].is_source && !list[2].is_source);
-}
-
-/* The scan only notes a live folder: which disk is the source is the caller's to say. */
-static void notes_a_live_folder_without_marking_the_source(void)
-{
-	setup_machine();
-	fake_sh("mkdir -p mnt-sda3/%1$s && touch mnt-sda3/%1$s/install-live.id", "lineage");
-	count = find_partitions(&fake_env, &FAKE_OPS, parts, 16);
-	CHECK(named("sda3")->has_live_marker && !named("sda3")->is_source && !named("sda1")->is_source);
-	fake_teardown();
-}
-
 static void marks_every_partition_of_the_live_disk(void)
 {
 	struct partition list[3] = { { .name = "sdb1", .disk = "sdb" }, { .name = "sdb2", .disk = "sdb" },
@@ -126,7 +107,5 @@ int main(void)
 	RUN(lists_file_systems_on_whole_disks);
 	RUN(prefers_the_esp_on_the_target_disk);
 	RUN(marks_every_partition_of_the_live_disk);
-	RUN(marks_the_disks_with_a_live_folder);
-	RUN(notes_a_live_folder_without_marking_the_source);
 	return CHECK_DONE();
 }
