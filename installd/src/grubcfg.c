@@ -101,10 +101,10 @@ static const struct {
 	{ "LineageOS (%s), previous system", " --id lineage-%s" PREVIOUS_KEY_SUFFIX,
 	  "pc.previous=1 androidboot.pc.fallback=${lineage_%s_tries} quiet", has_previous, find_old_kernel,
 	  find_old_initrd },
-	/* KernelSU's root (external/kernelsu): pc-init loads its module on every start, unless Settings turned it off. This
-	 * entry starts without it (pc.ksu=0), the way back when a KernelSU module stops the start. Its id gives it the
-	 * person's kernel options, as the main entry has them. */
-	{ "LineageOS (%s), without KernelSU", " --id lineage-%s" KSU_KEY_SUFFIX, "pc.ksu=0 quiet", is_always, find_kernel,
+	/* KernelSU's root (external/kernelsu): pc-init loads its module only with pc.ksu=1. It stays out of the main entry,
+	 * which is the way back when a KernelSU module stops the start, and out of the person's kernel options, which the
+	 * previous system takes too. Its id gives it those options, as the main entry has them. */
+	{ "LineageOS (%s), KernelSU", " --id lineage-%s" KSU_KEY_SUFFIX, "pc.ksu=1 quiet", is_always, find_kernel,
 	  find_initrd },
 	/* adb on TCP 5555 from boot, as the live ISO's debug entry: with it an app on the PC itself reaches
 	 * a root shell (adb connect 127.0.0.1:5555, adb root), without Wi-Fi or a second computer. */
@@ -332,7 +332,7 @@ static int is_line_start(const char *line, const char *word)
 	return !strncmp(line + strspn(line, " \t"), word, strlen(word));
 }
 
-/* A menuentry line with an id of ours: the install's own entry, its previous system or its entry without KernelSU. */
+/* A menuentry line with an id of ours: the install's own entry, its previous system or its KernelSU entry. */
 static int is_optioned_header(const char *line, size_t n)
 {
 	char head[512];
