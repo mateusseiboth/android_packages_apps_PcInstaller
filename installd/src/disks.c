@@ -127,8 +127,8 @@ static void read_esp_flag(const struct sys_env *env, struct partition *p)
 		p->is_esp |= t.entries[i].number == p->number && t.entries[i].is_esp;
 }
 
-/* A partition that holds a live system (install-live.id) is a live medium, whatever the kernel says about the one
- * we booted from: it never is a target. */
+/* A partition that holds a live system (install-live.id): a live medium, or a copy of one left on a disk (the files of
+ * the ISO copied to a Linux partition, an earlier try). Only the one we booted from is the source (apply_live_markers). */
 static int has_live_marker(const char *dir)
 {
 	char path[PATH_MAX + 64];
@@ -164,7 +164,7 @@ static void measure_free(const struct sys_env *env, const struct sys_ops *ops, s
 	}
 	p->cannot_mount = statvfs(dir, &st) != 0;
 	p->free = p->cannot_mount ? 0 : (unsigned long long)st.f_bavail * st.f_frsize;
-	p->is_source |= has_live_marker(dir);
+	p->has_live_marker = has_live_marker(dir);
 	ops->umount(env, dir);
 }
 
@@ -243,21 +243,22 @@ static int visit_block_devices(const struct sys_env *env, const struct sys_ops *
 	return count;
 }
 
-/* The live drive leaves with its medium: every partition on a disk that holds a live system is marked. */
-static void spread_live_marks(struct partition *parts, int count)
-{
-	for (int i = 0; i < count; i++)
-		if (parts[i].is_source)
-			apply_source_mark(parts, count, parts[i].disk);
-}
-
-/* Partitions first, then disks that have none of their own. */
+/* Partitions first, then disks that have none of their own. The source is marked by the caller: the medium the live
+ * system booted from, or, when that cannot be found, the disks with a live system (apply_live_markers). */
 int find_partitions(const struct sys_env *env, const struct sys_ops *ops, struct partition *out, int max)
 {
 	int count = visit_block_devices(env, ops, visit_partition, out, 0, max);
-	count = visit_block_devices(env, ops, visit_whole_disk, out, count, max);
-	spread_live_marks(out, count);
-	return count;
+	return visit_block_devices(env, ops, visit_whole_disk, out, count, max);
+}
+
+/* The live drive leaves with its medium: every partition on a disk that holds a live system is marked. Only for when
+ * the medium we booted from is unknown: a copy of the live folder on an internal disk made that disk the live drive,
+ * and none of its partitions could be a target. */
+void apply_live_markers(struct partition *parts, int count)
+{
+	for (int i = 0; i < count; i++)
+		if (parts[i].has_live_marker)
+			apply_source_mark(parts, count, parts[i].disk);
 }
 
 const struct partition *find_partition(const struct partition *parts, int count, const char *name)
