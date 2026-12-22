@@ -220,7 +220,7 @@ core.img                         in the GPT BIOS boot partition, else the free s
 (a UEFI install on a GPT disk writes the same, when safe: "GRUB for BIOS next to UEFI" below)
 
 Every menu directory (EFI/LineageOS, pc-grub)
-    entries/<id>.cfg             one per install: its entry plus a submenu with safe graphics (nomodeset), NVIDIA
+    entries/<id>.cfg             one per install: its entry plus a submenu with safe graphics (nomodeset, GPU modules not loaded), NVIDIA
                                  (nouveau.modeset=0, for laptops with an NVIDIA card: not supported yet)
                                  , the previous system (pc.previous=1, with kernel.old/initrd.old.img when kept;
                                  --id lineage-<id>-previous, for the start check), KernelSU (pc.ksu=1: pc-init

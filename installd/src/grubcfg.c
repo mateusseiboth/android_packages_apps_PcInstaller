@@ -94,7 +94,11 @@ static const struct {
 	const char *(*initrd)(const struct entry_params *);
 } VARIANTS[] = {
 	{ "LineageOS (%s)", " --class lineage --id lineage-%s", "quiet", is_always, find_kernel, find_initrd },
-	{ "LineageOS (%s), safe graphics", "", "nomodeset", is_always, find_kernel, find_initrd },
+	/* nomodeset only stops a GPU driver at its probe; module_blacklist keeps the module from loading at all, so a
+	 * driver whose own init hangs (amdgpu on a Stoney APU, #435) does not stop the start either. The screen then
+	 * stays on the firmware's framebuffer (simpledrm) and Android draws with llvmpipe. */
+	{ "LineageOS (%s), safe graphics", "", "nomodeset module_blacklist=amdgpu,radeon,i915,xe,nouveau", is_always,
+	  find_kernel, find_initrd },
 	/* Laptops with an NVIDIA card next to the integrated GPU: NVIDIA is not supported yet, and with nouveau
 	 * on it the system could start on that card and keep restarting its graphics. */
 	{ "LineageOS (%s), NVIDIA", "", "nouveau.modeset=0 quiet", is_always, find_kernel, find_initrd },
