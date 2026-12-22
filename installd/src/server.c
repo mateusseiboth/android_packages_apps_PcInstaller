@@ -81,9 +81,14 @@ static void refresh_partitions(struct server *s)
 {
 	s->count = find_partitions(s->env, s->ops, s->parts, MAX_PARTITIONS);
 	ensure_source(s);
-	/* Found is enough: the live drive is never a target, even when it could not be mounted. */
-	if (s->src_found || s->src_state > 0)
+	/* Found is enough: the live drive is never a target, even when it could not be mounted. The medium we booted from
+	 * wins over any other disk with a live folder: an old copy of it on the internal disk greyed out every partition
+	 * there (an HP Pavilion with the ISO's files left on its Linux partition). */
+	if (s->src_found || s->src_state > 0) {
 		apply_source_mark(s->parts, s->count, s->src.disk);
+		return;
+	}
+	apply_live_markers(s->parts, s->count);
 }
 
 static const struct partition *find_requested(const struct request *q)

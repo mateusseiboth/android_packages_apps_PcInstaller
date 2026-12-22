@@ -357,9 +357,17 @@ sysfs and the loop device are not ready at the first call). pc-installd used to 
 live source for good: the live disk was then never marked as the source, and its partition (it holds
 `lineage/system.img` and `install-live.id`) was offered as a normal target, which made the form say that LineageOS is
 already in the folder. Now a failed look is not kept: the next request looks again (up to 8 failures); the live disk
-is marked as the source as soon as it is found, even when it cannot be mounted yet; any partition that holds
-`lineage/install-live.id` is a live medium and never a target, and so is every other partition on its disk; and a
-partition is matched to its disk by name (`sdb1`, `nvme0n1p2`) as well as by the disk the kernel reports.
+is marked as the source as soon as it is found, even when it cannot be mounted yet; while it is not found, any
+partition that holds `lineage/install-live.id` is taken for a live medium and never a target, and so is every other
+partition on its disk; and a partition is matched to its disk by name (`sdb1`, `nvme0n1p2`) as well as by the disk the
+kernel reports.
+
+**An old copy of the live folder on another disk.** Once the medium the live system booted from is found (the loop
+device behind `/`), it is the only live drive: a `lineage/install-live.id` on any other disk is a copy (the ISO's
+files copied to a Linux partition, an earlier try) and does not make that disk the live drive. Before, the marker made
+the whole internal disk of an HP Pavilion "the LineageOS USB drive", with its three partitions greyed out, while it
+was booted from a stick. The marker only decides when the boot medium cannot be found. The ISO's id is always `live`,
+so it cannot tell two live folders apart.
 
 ## Secure Boot
 

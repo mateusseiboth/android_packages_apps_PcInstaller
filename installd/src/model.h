@@ -12,6 +12,7 @@ struct partition {
 	int number;              /* partition number on its disk */
 	int is_esp;
 	int is_source;           /* holds the live system we are running from */
+	int has_live_marker;     /* holds lineage/install-live.id: a live system, maybe not the one we booted */
 	int cannot_mount;        /* a read-only mount failed (e.g. Windows hibernated or Fast Startup) */
 };
 
