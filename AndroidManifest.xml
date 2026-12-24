@@ -83,6 +83,41 @@
             android:exported="true"
             android:permission="org.lineageos.pcinstaller.permission.MANAGE_ADDONS" />
 
+        <!-- The welcome tour of the live session (README, "Welcome tour"). Off in the manifest: LauncherEntry turns
+             the activity, its launcher entry and the job that opens it on at boot in the live session only. -->
+        <activity
+            android:name=".tour.TourActivity"
+            android:label="@string/tour_name"
+            android:icon="@mipmap/ic_tour"
+            android:enabled="false"
+            android:exported="false"
+            android:taskAffinity="org.lineageos.pcinstaller.tour"
+            android:configChanges="density|fontScale|keyboard|keyboardHidden|layoutDirection|locale|navigation|orientation|screenLayout|screenSize|smallestScreenSize|uiMode">
+            <layout
+                android:defaultWidth="1000dp"
+                android:defaultHeight="640dp"
+                android:minWidth="480dp"
+                android:minHeight="360dp" />
+        </activity>
+        <activity-alias
+            android:name=".TourEntry"
+            android:targetActivity=".tour.TourActivity"
+            android:label="@string/tour_name"
+            android:icon="@mipmap/ic_tour"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <!-- Opens the tour a few seconds after the first live boot (LiveTour). -->
+        <service
+            android:name=".tour.TourOpenJob"
+            android:enabled="false"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
         <receiver
             android:name=".LauncherEntry$OnBoot"
             android:exported="true">

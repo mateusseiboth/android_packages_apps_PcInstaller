@@ -40,3 +40,5 @@
   fails an install (log only). The keys of `carry.conf` are a contract with the first-start setup (README, "Keep the settings").
 - A live drive is never a target: `ensure_source` (server.c) retries a failed look, `disks.c` marks any partition with
   `lineage/install-live.id`. Do not cache a failed look again.
+- Welcome tour (`src/.../tour/`, README "Welcome tour"): its components are off in the manifest and turned on only
+  in the live session through `LauncherEntry.ALIASES`; its strings exist in all five `values*` folders.

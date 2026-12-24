@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The welcome tour's icon: a capybara head (the tour's caption shows it too). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FFF3D2B3"
+        android:pathData="M46.5,39.625h10a15,15 0,0 1 15,15v2.5a15,15 0,0 1 -15,15h-10a15,15 0,0 1 -15,-15v-2.5a15,15 0,0 1 15,-15zM34,40.875a5,5 0,1 0 10,0a5,5 0,1 0 -10,0z" />
+    <path
+        android:fillColor="#FFE8BD96"
+        android:pathData="M60.25,47.125h5a11.25,11.25 0,0 1 11.25,11.25v0a11.25,11.25 0,0 1 -11.25,11.25h-5a11.25,11.25 0,0 1 -11.25,-11.25v-0a11.25,11.25 0,0 1 11.25,-11.25z" />
+    <path
+        android:fillColor="#FF2A1D14"
+        android:pathData="M50.75,50.875a3.25,3.25 0,1 0 6.5,0a3.25,3.25 0,1 0 -6.5,0zM69.25,57.125a2.25,2.25 0,1 0 4.5,0a2.25,2.25 0,1 0 -4.5,0z" />
+</vector>

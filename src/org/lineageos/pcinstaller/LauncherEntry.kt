@@ -6,15 +6,23 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import java.io.File
+import org.lineageos.pcinstaller.tour.LiveTour
 
 /**
  * One launcher entry for the app: "Install LineageOS" in the live session, "System updates" on an
  * installed system, where the same app updates it; that entry also answers Settings' "System update". The
- * choice is per user, made at each user's boot.
+ * live session also gets the welcome tour (tour/), which an installed system never shows. The choice is per
+ * user, made at each user's boot.
  */
 object LauncherEntry {
-    /** Alias name to whether it is on in the live session. */
-    private val ALIASES = mapOf("InstallEntry" to true, "UpdatesEntry" to false)
+    /** Component name to whether it is on in the live session; off outside it. */
+    private val ALIASES = mapOf(
+        "InstallEntry" to true,
+        "UpdatesEntry" to false,
+        "TourEntry" to true,
+        "tour.TourActivity" to true,
+        "tour.TourOpenJob" to true,
+    )
 
     fun choose(context: Context) {
         val isLive = isLiveSession()
@@ -39,7 +47,9 @@ object LauncherEntry {
 
     class OnBoot : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            if (intent.action == Intent.ACTION_BOOT_COMPLETED) choose(context)
+            if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
+            choose(context)
+            if (isLiveSession()) LiveTour.scheduleFirstOpen(context)
         }
     }
 }

@@ -8,4 +8,5 @@
     <color name="window">#FFF6FBFA</color>
     <color name="icon_background">#FF2B1A4E</color>
     <color name="icon_foreground">#FFFFFFFF</color>
+    <color name="tour_icon_background">#FF5B43A6</color>
 </resources>

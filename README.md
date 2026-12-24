@@ -175,6 +175,28 @@ the device tree only adds both to `PRODUCT_PACKAGES`.
   Settings > System; there is no separate injected Settings tile, so the entry appears once. `LauncherEntry`
   disables the alias in the live session, where Settings then hides that entry.
 
+## Welcome tour
+
+The live session also shows a short welcome tour ("Welcome tour" / "Tour de boas-vindas", `src/.../tour/`): nine
+pages about the live session, the Google apps add-on, Linux, where to install, updates, keyboard and mouse,
+getting help, and a last page with **Install now** (opens this app's installer and closes the tour) and **Keep
+trying live** (closes it). Arrows, Page Up and Page Down move between pages, Home and End jump to the first and
+the last, Esc closes; the pages also swipe and the dots are clickable. Texts in English, Portuguese, Polish,
+Russian and Chinese; screen names inside the texts are the ones those screens show in each language. The first and
+last pages show the installer's capybara; the other illustrations are drawn in code (`TourArt.kt`) with the
+theme's colors, so they follow the wallpaper and dark mode.
+
+- **Only in the live session.** `TourActivity`, its launcher alias `TourEntry` and the job `TourOpenJob` are
+  `enabled="false"` in the manifest; `LauncherEntry` turns them on at boot when the kernel command line has
+  `pc.live=1` and off otherwise, so an installed system has no tour entry and never opens it.
+- **Opens by itself once.** The live session has no first start setup (SetupWizard's `LiveSession` skips it and
+  shows the home screen), so at `BOOT_COMPLETED` of the person's user (not the headless user 0) `LiveTour`
+  schedules `TourOpenJob` 4 seconds later, for the launcher to be up, without holding the boot broadcast. The
+  app runs as `android.uid.system`, which may start an activity from the background
+  (`BackgroundActivityStartController`, "Important callingUid"). A `shown` flag in the app's own preferences
+  (`live_tour`) keeps it to one time: a live session in RAM starts with empty data, so it opens on every boot; a
+  persistent stick keeps the flag and opens it only the first time. The launcher entry stays for later.
+
 ## What an install produces
 
 ```
