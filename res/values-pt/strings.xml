@@ -429,6 +429,14 @@
     <string name="tour_google_setup">Ou adicione na primeira inicialização, durante a configuração.</string>
     <string name="tour_google_later">Ou depois, em <b>Atualizações do sistema &gt; Complementos</b>.</string>
     <string name="tour_google_chrome">Só quer o Chrome? Ele tem um complemento próprio.</string>
+    <string name="tour_cert_eyebrow">Certificação do Google</string>
+    <string name="tour_cert_title">Registre este PC no Google</string>
+    <string name="tour_cert_lead">A certificação do Google depende somente do Google. Para usar os apps do Google, registre o ID deste PC no Google.</string>
+    <string name="tour_cert_copy">Abra <b>Diagnóstico &gt; Certificação do Google</b> e clique em <b>Copiar</b> ao lado do ID do dispositivo.</string>
+    <string name="tour_cert_register">Clique em <b>Abrir a página do Google</b>, entre com a sua conta, cole o ID e toque em Registrar.</string>
+    <string name="tour_cert_wait">Aguarde alguns minutos e reinicie o PC.</string>
+    <string name="tour_cert_no_id">Ainda sem ID? Conecte à internet, abra a Play Store e clique em <b>Ler de novo</b>.</string>
+    <string name="tour_cert_after_install">Registre depois de instalar. Na sessão live o ID muda a cada inicialização.</string>
     <string name="tour_linux_eyebrow">Linux</string>
     <string name="tour_linux_title">O Linux já está pronto</string>
     <string name="tour_linux_lead">Abra o <b>Terminal</b> e instale um sistema Linux em poucos cliques. Sem ferramentas extras do Google.</string>

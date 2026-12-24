@@ -431,6 +431,14 @@
     <string name="tour_google_setup">Or add them on the first start, during the setup.</string>
     <string name="tour_google_later">Or later, in <b>System updates &gt; Add-ons</b>.</string>
     <string name="tour_google_chrome">Only want Chrome? It has an add-on of its own.</string>
+    <string name="tour_cert_eyebrow">Google certification</string>
+    <string name="tour_cert_title">Register this PC with Google</string>
+    <string name="tour_cert_lead">Google certification depends on Google alone. To use Google apps, register this PC\'s device ID with Google.</string>
+    <string name="tour_cert_copy">Open <b>Diagnostics &gt; Google certification</b> and click <b>Copy</b> next to the device ID.</string>
+    <string name="tour_cert_register">Click <b>Open Google\'s page</b>, sign in, paste the ID and tap Register.</string>
+    <string name="tour_cert_wait">Wait a few minutes and restart the PC.</string>
+    <string name="tour_cert_no_id">No ID yet? Connect to the internet, open the Play Store and click <b>Read again</b>.</string>
+    <string name="tour_cert_after_install">Register after installing. In the live session the ID changes at every start.</string>
     <string name="tour_linux_eyebrow">Linux</string>
     <string name="tour_linux_title">Linux is ready to use</string>
     <string name="tour_linux_lead">Open <b>Terminal</b> and install a Linux system in a few clicks. No extra tools from Google needed.</string>

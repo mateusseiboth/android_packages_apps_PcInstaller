@@ -177,8 +177,10 @@ the device tree only adds both to `PRODUCT_PACKAGES`.
 
 ## Welcome tour
 
-The live session also shows a short welcome tour ("Welcome tour" / "Tour de boas-vindas", `src/.../tour/`): nine
-pages about the live session, the Google apps add-on, Linux, where to install, updates, keyboard and mouse,
+The live session also shows a short welcome tour ("Welcome tour" / "Tour de boas-vindas", `src/.../tour/`): ten
+pages about the live session, the Google apps add-on, Google certification (register the device ID from
+Diagnostics > Google certification, with the same words as the first start setup's Google apps page), Linux, where
+to install, updates, keyboard and mouse,
 getting help, and a last page with **Install now** (opens this app's installer and closes the tour) and **Keep
 trying live** (closes it). Arrows, Page Up and Page Down move between pages, Home and End jump to the first and
 the last, Esc closes; the pages also swipe and the dots are clickable. Texts in English, Portuguese, Polish,

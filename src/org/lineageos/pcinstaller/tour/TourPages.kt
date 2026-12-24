@@ -1,6 +1,7 @@
 package org.lineageos.pcinstaller.tour
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Badge
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Download
@@ -58,6 +59,16 @@ val TOUR_PAGES = listOf(
             TourPoint(Icons.Rounded.Checklist, R.string.tour_google_setup),
             TourPoint(Icons.Rounded.Extension, R.string.tour_google_later),
             TourPoint(Icons.Rounded.Public, R.string.tour_google_chrome),
+        ),
+    ),
+    TourPage(
+        Art.CERT, R.string.tour_cert_eyebrow, R.string.tour_cert_title, R.string.tour_cert_lead,
+        Points(
+            TourPoint(Icons.Rounded.Badge, R.string.tour_cert_copy),
+            TourPoint(Icons.Rounded.Public, R.string.tour_cert_register),
+            TourPoint(Icons.Rounded.Schedule, R.string.tour_cert_wait),
+            TourPoint(Icons.Rounded.Sync, R.string.tour_cert_no_id),
+            TourPoint(Icons.Rounded.Info, R.string.tour_cert_after_install),
         ),
     ),
     TourPage(

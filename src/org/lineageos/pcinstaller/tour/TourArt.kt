@@ -128,8 +128,8 @@ class ArtTransform(private val transform: DrawTransform) {
 
 /** The illustration of each page. */
 enum class Art(val draw: ArtScope.() -> Unit) {
-    WELCOME(WELCOME_ART), LIVE(LIVE_ART), GOOGLE(GOOGLE_ART), LINUX(LINUX_ART), INSTALL(INSTALL_ART),
-    UPDATES(UPDATES_ART), PC(PC_ART), HELP(HELP_ART), READY(READY_ART),
+    WELCOME(WELCOME_ART), LIVE(LIVE_ART), GOOGLE(GOOGLE_ART), CERT(CERT_ART), LINUX(LINUX_ART),
+    INSTALL(INSTALL_ART), UPDATES(UPDATES_ART), PC(PC_ART), HELP(HELP_ART), READY(READY_ART),
 }
 
 /** Draws [art] as large as it fits, centered. */
@@ -348,3 +348,25 @@ private val HELP_ART: ArtScope.() -> Unit = {
     }
 }
 
+private val CERT_ART: ArtScope.() -> Unit = {
+    circle(200f, 175f, 150f, fill(Ink.BACKDROP))
+    rect(62f, 104f, 214f, 140f, 18f, fill(Ink.SURFACE))
+    rect(62f, 104f, 214f, 34f, 18f, fill(Ink.SURFACE_2))
+    rect(62f, 122f, 214f, 16f, 0f, fill(Ink.SURFACE_2))
+    rect(80f, 116f, 58f, 10f, 5f, fill(Ink.SURFACE_3))
+    circle(108f, 182f, 24f, fill(Ink.PRIMARY_SOFT))
+    circle(108f, 176f, 9f, fill(Ink.PRIMARY))
+    path("M92 198a16 12 0 0 1 32 0", fill(Ink.PRIMARY))
+    rect(146f, 166f, 104f, 10f, 5f, fill(Ink.SURFACE_3))
+    rect(146f, 186f, 76f, 10f, 5f, fill(Ink.SURFACE_3))
+    rect(80f, 216f, 170f, 14f, 7f, fill(Ink.ACCENT_SOFT))
+    rect(88f, 220f, 120f, 6f, 3f, fill(Ink.ACCENT))
+    group(transform = { translate(240f, 160f) }) {
+        path("M48 0 8 16v34c0 30 18 52 40 62 22-10 40-32 40-62V16z", fill(Ink.PRIMARY))
+        path("M30 56l13 13 24-26", stroke(0xFFFFFFFF, 7f))
+    }
+    group(alpha = 0.85f) {
+        circle(300f, 96f, 7f, fill(Ink.ACCENT))
+        circle(86f, 80f, 5f, fill(Ink.PRIMARY))
+    }
+}

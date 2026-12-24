@@ -412,6 +412,14 @@
     <string name="tour_google_setup">也可以在首次启动的设置过程中添加。</string>
     <string name="tour_google_later">或者稍后在 <b>系统更新 &gt; 附加组件</b> 中添加。</string>
     <string name="tour_google_chrome">只想要 Chrome？它有单独的附加组件。</string>
+    <string name="tour_cert_eyebrow">Google 认证</string>
+    <string name="tour_cert_title">向 Google 注册此电脑</string>
+    <string name="tour_cert_lead">Google 认证仅由 Google 决定。要使用 Google 应用，请先向 Google 注册此电脑的设备 ID。</string>
+    <string name="tour_cert_copy">打开 <b>诊断 &gt; Google 认证</b>，点击设备 ID 旁的 <b>复制</b>。</string>
+    <string name="tour_cert_register">点击 <b>打开 Google 注册页面</b>，登录后粘贴该 ID，然后点击注册。</string>
+    <string name="tour_cert_wait">等待几分钟后重启电脑。</string>
+    <string name="tour_cert_no_id">还没有 ID？请连接互联网，打开 Play 商店，然后点击 <b>重新读取</b>。</string>
+    <string name="tour_cert_after_install">请在安装后注册。在 Live 会话中，每次启动 ID 都会改变。</string>
     <string name="tour_linux_eyebrow">Linux</string>
     <string name="tour_linux_title">Linux 随时可用</string>
     <string name="tour_linux_lead">打开 <b>终端</b>，点几下就能安装 Linux 系统，无需 Google 的额外工具。</string>

@@ -416,6 +416,14 @@
     <string name="tour_google_setup">Możesz też dodać je przy pierwszym uruchomieniu, podczas konfiguracji.</string>
     <string name="tour_google_later">Albo później, w <b>Aktualizacje systemu &gt; Dodatki</b>.</string>
     <string name="tour_google_chrome">Chcesz tylko Chrome? Ma własny dodatek.</string>
+    <string name="tour_cert_eyebrow">Certyfikacja Google</string>
+    <string name="tour_cert_title">Zarejestruj ten komputer w Google</string>
+    <string name="tour_cert_lead">Certyfikacja Google zależy wyłącznie od Google. Aby korzystać z aplikacji Google, zarejestruj w Google identyfikator urządzenia tego komputera.</string>
+    <string name="tour_cert_copy">Otwórz <b>Diagnostics &gt; Google certification</b> i kliknij <b>Copy</b> obok identyfikatora urządzenia.</string>
+    <string name="tour_cert_register">Kliknij <b>Open Google\'s page</b>, zaloguj się, wklej identyfikator i wybierz Zarejestruj.</string>
+    <string name="tour_cert_wait">Poczekaj kilka minut i uruchom komputer ponownie.</string>
+    <string name="tour_cert_no_id">Nie ma jeszcze identyfikatora? Połącz się z internetem, otwórz Sklep Play i kliknij <b>Read again</b>.</string>
+    <string name="tour_cert_after_install">Zarejestruj komputer po instalacji. W sesji live identyfikator zmienia się przy każdym uruchomieniu.</string>
     <string name="tour_linux_eyebrow">Linux</string>
     <string name="tour_linux_title">Linux jest gotowy do użycia</string>
     <string name="tour_linux_lead">Otwórz <b>Terminal</b> i zainstaluj system Linux kilkoma kliknięciami. Bez dodatkowych narzędzi Google.</string>

@@ -428,6 +428,14 @@
     <string name="tour_google_setup">Или добавьте их при первом запуске, во время настройки.</string>
     <string name="tour_google_later">Или позже, в разделе <b>Обновления системы &gt; Дополнения</b>.</string>
     <string name="tour_google_chrome">Нужен только Chrome? Для него есть отдельное дополнение.</string>
+    <string name="tour_cert_eyebrow">Сертификация Google</string>
+    <string name="tour_cert_title">Зарегистрируйте этот ПК в Google</string>
+    <string name="tour_cert_lead">Сертификация Google зависит только от Google. Чтобы пользоваться приложениями Google, зарегистрируйте ID устройства этого ПК в Google.</string>
+    <string name="tour_cert_copy">Откройте <b>Диагностика &gt; Сертификация Google</b> и нажмите <b>Копировать</b> рядом с ID устройства.</string>
+    <string name="tour_cert_register">Нажмите <b>Открыть страницу Google</b>, войдите в аккаунт, вставьте ID и нажмите «Зарегистрировать».</string>
+    <string name="tour_cert_wait">Подождите несколько минут и перезагрузите ПК.</string>
+    <string name="tour_cert_no_id">ID ещё нет? Подключитесь к интернету, откройте Play Маркет и нажмите <b>Считать снова</b>.</string>
+    <string name="tour_cert_after_install">Регистрируйте после установки. В live-сеансе ID меняется при каждом запуске.</string>
     <string name="tour_linux_eyebrow">Linux</string>
     <string name="tour_linux_title">Linux готов к работе</string>
     <string name="tour_linux_lead">Откройте <b>Терминал</b> и установите систему Linux в несколько кликов. Дополнительные инструменты Google не нужны.</string>
