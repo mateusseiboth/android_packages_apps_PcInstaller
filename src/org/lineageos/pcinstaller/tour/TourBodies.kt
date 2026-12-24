@@ -4,6 +4,7 @@ import android.graphics.Typeface
 import android.text.Spanned
 import android.text.style.StyleSpan
 import android.text.style.TypefaceSpan
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -40,6 +41,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -64,6 +66,20 @@ sealed interface TourBody {
 class Points(private vararg val items: TourPoint) : TourBody {
     @Composable override fun Content(actions: TourActions) {
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) { items.forEach { PointRow(it) } }
+    }
+}
+
+/** Groups of lines under small titles, closer together so two groups fit a small screen. */
+class Sections(private vararg val sections: TourSection) : TourBody {
+    @Composable override fun Content(actions: TourActions) {
+        Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+            sections.forEach { section ->
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SectionTitle(section)
+                    section.points.forEach { PointRow(it, chipSize = 36.dp) }
+                }
+            }
+        }
     }
 }
 
@@ -110,9 +126,17 @@ private val BIG_BUTTON_HEIGHT = BUTTON_HEIGHT + 4.dp
 private val CARD_SHAPE = RoundedCornerShape(18.dp)
 
 @Composable
-private fun PointRow(point: TourPoint) {
+private fun SectionTitle(section: TourSection) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        section.mark?.let { Image(painterResource(it), null, Modifier.size(20.dp)) }
+        Text(stringResource(section.title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+private fun PointRow(point: TourPoint, chipSize: Dp = 40.dp) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        ChipIcon(point.icon)
+        ChipIcon(point.icon, size = chipSize)
         Column(Modifier.weight(1f)) {
             Text(richText(point.text), style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp, lineHeight = 22.sp))
             point.link?.let { IssueLink(it) }

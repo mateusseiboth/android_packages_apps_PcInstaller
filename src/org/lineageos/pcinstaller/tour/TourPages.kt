@@ -3,7 +3,6 @@ package org.lineageos.pcinstaller.tour
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Badge
 import androidx.compose.material.icons.rounded.BugReport
-import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.Folder
@@ -13,7 +12,6 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.Monitor
 import androidx.compose.material.icons.rounded.PhoneAndroid
-import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.SportsEsports
@@ -32,6 +30,9 @@ const val ISSUES_URL = "https://github.com/mateusseiboth/android_device_pc_x86_6
 
 /** A line of a page: its icon and its text, which may name a screen in <b> and a shortcut in <tt>. */
 class TourPoint(val icon: ImageVector, val text: Int, val link: String? = null)
+
+/** A titled group of lines, with an optional small picture before the title. */
+class TourSection(val title: Int, vararg val points: TourPoint, val mark: Int? = null)
 
 /** One of the two places to install. */
 class TourCard(val icon: ImageVector, val title: Int, val body: Int)
@@ -54,21 +55,19 @@ val TOUR_PAGES = listOf(
     ),
     TourPage(
         Art.GOOGLE, R.string.tour_google_eyebrow, R.string.tour_google_title, R.string.tour_google_lead,
-        Points(
-            TourPoint(Icons.Rounded.Download, R.string.tour_google_installer),
-            TourPoint(Icons.Rounded.Checklist, R.string.tour_google_setup),
-            TourPoint(Icons.Rounded.Extension, R.string.tour_google_later),
-            TourPoint(Icons.Rounded.Public, R.string.tour_google_chrome),
-        ),
-    ),
-    TourPage(
-        Art.CERT, R.string.tour_cert_eyebrow, R.string.tour_cert_title, R.string.tour_cert_lead,
-        Points(
-            TourPoint(Icons.Rounded.Badge, R.string.tour_cert_copy),
-            TourPoint(Icons.Rounded.Public, R.string.tour_cert_register),
-            TourPoint(Icons.Rounded.Schedule, R.string.tour_cert_wait),
-            TourPoint(Icons.Rounded.Sync, R.string.tour_cert_no_id),
-            TourPoint(Icons.Rounded.Info, R.string.tour_cert_after_install),
+        Sections(
+            TourSection(
+                R.string.tour_google_install_heading,
+                TourPoint(Icons.Rounded.Download, R.string.tour_google_installer),
+                TourPoint(Icons.Rounded.Extension, R.string.tour_google_later),
+            ),
+            TourSection(
+                R.string.tour_google_store_heading,
+                TourPoint(Icons.Rounded.Shield, R.string.tour_google_store),
+                TourPoint(Icons.Rounded.Badge, R.string.tour_google_register),
+                TourPoint(Icons.Rounded.Schedule, R.string.tour_google_wait),
+                mark = R.drawable.ic_play_store,
+            ),
         ),
     ),
     TourPage(
