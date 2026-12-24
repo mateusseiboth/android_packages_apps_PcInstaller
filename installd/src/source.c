@@ -80,6 +80,24 @@ static int find_system_loop(const struct sys_env *env, const char *folder, unsig
 	return found;
 }
 
+/* A stick written with the ISO is mounted through a loop device on the whole disk (pc-init, #510), and an ISO file
+ * (Ventoy) through one on its partition: the system's loop device then reads a file on that loop device. The disk that
+ * leaves with the stick is at the end of the chain; stopping at the first loop device marked no partition of the stick
+ * as the live drive, and its EFI partition was taken for the install's ESP (#435). */
+#define LOOP_CHAIN_MAX 4
+
+static void find_disk_behind_loops(const struct sys_env *env, const struct sys_ops *ops, const char *name, char *disk,
+				   size_t cap)
+{
+	char dev[32];
+	unsigned major = 0, minor = 0;
+	snprintf(dev, sizeof dev, "%s", name);
+	for (int i = 0; i < LOOP_CHAIN_MAX && !strncmp(dev, "loop", 4); i++)
+		if (ops->find_loop_backing(env, dev, &major, &minor) || read_device_name(env, major, minor, dev, sizeof dev))
+			break;
+	read_parent_name(env, dev, disk, cap);
+}
+
 int find_live_source(const struct sys_env *env, const struct sys_ops *ops, struct live_source *out)
 {
 	static char text[64 * 1024];
@@ -100,7 +118,7 @@ int find_live_source(const struct sys_env *env, const struct sys_ops *ops, struc
 	if (ops->find_loop_backing(env, loop, &bmajor, &bminor) ||
 	    read_device_name(env, bmajor, bminor, out->name, sizeof out->name))
 		return -1;
-	read_parent_name(env, out->name, out->disk, sizeof out->disk);
+	find_disk_behind_loops(env, ops, out->name, out->disk, sizeof out->disk);
 	return 0;
 }
 

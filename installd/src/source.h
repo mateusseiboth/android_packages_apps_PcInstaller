@@ -10,8 +10,8 @@
 #include "sysops.h"
 
 struct live_source {
-	char name[32];   /* sdb1, or sr0 / sdb for an ISO without partitions */
-	char disk[32];
+	char name[32];   /* sdb1, or sr0 / sdb for an ISO without partitions, or the loop device of the ISO */
+	char disk[32];   /* the disk behind it, through any loop devices: the live drive */
 	char folder[128];
 	char dir[PATH_MAX]; /* <work>/src/<folder> once mounted */
 	struct source_sizes sizes;

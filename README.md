@@ -371,6 +371,15 @@ the whole internal disk of an HP Pavilion "the LineageOS USB drive", with its th
 was booted from a stick. The marker only decides when the boot medium cannot be found. The ISO's id is always `live`,
 so it cannot tell two live folders apart.
 
+**The live drive behind two loop devices (#435).** pc-init mounts a stick written with the ISO through a loop device on
+the whole disk (#510), and an ISO file (Ventoy) through one on its partition, so the system's loop device reads a file
+on another loop device. The live drive is the disk at the end of that chain (up to four loop devices), followed
+through each loop device's backing device. pc-installd used to stop at the first loop device: the live drive was
+`loop0`, none of the stick's partitions was marked as the source, and on a target disk without an ESP the stick's own
+EFI partition was taken for the ESP. The kernel refused to mount it, and the UEFI install ended with `esp_failed`
+after copying the whole system. The source is still mounted from the first loop device, the one the ISO's file system
+is on.
+
 ## Secure Boot
 
 The computer starts shim (signed by Microsoft, trusted by every Secure Boot firmware), shim starts our GRUB and
