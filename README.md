@@ -189,6 +189,8 @@ the device tree only adds both to `PRODUCT_PACKAGES`.
     update-locale                the app's language for pc-init's update screen
     patches/NAME.img, NAME.json  a patch's overlay image and manifest (plus replaced_kernel/replaced_initrd)
     addons/NN-NAME.img, .json    add-ons laid over the system (the install's Google apps choice, System updates)
+    misc.img                     made by pc-init: the bootloader message Erase all data leaves for the next boot
+                                 (device README, "Factory reset"); new data removes it, uninstall too
 
 `data.img` is made with ext4's `encrypt` and `verity` features, which alone encrypt nothing. New data is encrypted
 (file-based encryption, each person's files protected by their PIN or password) only when the person turned on

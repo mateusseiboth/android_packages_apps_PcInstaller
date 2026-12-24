@@ -446,12 +446,22 @@ static int write_metadata_image(struct run *r)
 	return failed ? -1 : 0;
 }
 
+/* pc-init's bootloader message (misc.img, device/pc/pc_x86_64 README "Factory reset"): Erase all data leaves a wipe for
+ * the next boot there. It belongs to the data it was asked for, so new data starts without the old system's message;
+ * kept data keeps it. pc-init makes the file again on the next boot. */
+#define MISC_IMAGE "misc.img"
+
+static int drop_misc_message(struct run *r)
+{
+	return !strcmp(r->job->req.data_form, "keep") ? 0 : remove_tree(in_folder(r, MISC_IMAGE));
+}
+
 static const char *step_data(struct run *r)
 {
 	for (size_t i = 0; i < sizeof DATA_WRITERS / sizeof *DATA_WRITERS; i++) {
 		if (strcmp(DATA_WRITERS[i].form, r->job->req.data_form))
 			continue;
-		if (DATA_WRITERS[i].write(r) || write_metadata_image(r) || write_data_marker(r))
+		if (DATA_WRITERS[i].write(r) || write_metadata_image(r) || write_data_marker(r) || drop_misc_message(r))
 			return "data_failed";
 		apply_carry(r);
 		return NULL;
@@ -781,12 +791,12 @@ int run_install(const struct install_job *job, install_progress progress, void *
 
 /* ---- uninstall ------------------------------------------------------------------------ */
 
-/* What an install and its system wrote into its folder (pc-init adds metadata/ and addons/); anything else
+/* What an install and its system wrote into its folder (pc-init adds metadata/, addons/ and misc.img); anything else
  * there is the user's and stays. */
 static const char *const INSTALL_FILES[] = {
 	"kernel",     "kernel.tmp",	"initrd.img",	  "initrd.img.tmp", "system.img", "system.img.tmp", "system",
 	"system.tmp", "system.old.img", "system.old",	  "data.img",	    "data.img.tmp", "userdata",
-	METADATA_IMAGE, METADATA_IMAGE ".tmp",
+	METADATA_IMAGE, METADATA_IMAGE ".tmp", MISC_IMAGE,	  MISC_IMAGE ".tmp",
 	KERNEL_OLD,   INITRD_OLD,	SYSTEM_NEW_IMAGE, SYSTEM_NEW_IMAGE ".tmp", SYSTEM_NEW_DIR, SYSTEM_NEW_DIR ".tmp",
 	UPDATE_LOCALE, UPDATE_LOCALE ".tmp", PATCHES_DIR, UPDATE_KEY, UPDATE_KEY ".tmp", "metadata", "addons",
 };
