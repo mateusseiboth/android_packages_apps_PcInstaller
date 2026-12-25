@@ -179,7 +179,7 @@
     <string name="error_bad_signature">此文件并非由本项目制作，或已被篡改。请从项目页面重新下载。</string>
     <string name="error_no_certificate">此电脑缺少验证更新所需的文件。请先通过 U 盘更新一次后再试。</string>
     <string name="error_wrong_flavor">此更新适用于其他版本类型（含或不含 Google 服务），请下载对应你当前版本的更新包。</string>
-    <string name="error_addon_included">此附加组件已包含在 Google 应用附加组件中。如果只想保留 Chrome，请先移除前者。</string>
+    <string name="error_addon_included">此附加组件已包含在 Google 应用附加组件中。如果只想保留此附加组件，请先移除前者。</string>
     <string name="error_wrong_base">此补丁适用于其他系统版本。</string>
     <string name="error_no_room">可用空间不足，请在电脑上释放一些空间后重试。</string>
     <string name="error_no_room_disk">磁盘 %1$s 已满，本次更新还需要 %2$s 可用空间。</string>
@@ -410,7 +410,7 @@
     <string name="tour_google_lead">借助 microG，很多应用没有它们也能运行。</string>
     <string name="tour_google_install_heading">安装 Google 应用</string>
     <string name="tour_google_installer">在安装程序中打开 <b>Include Google apps</b>，或在设置过程中添加。</string>
-    <string name="tour_google_later">也可以稍后在 <b>系统更新 &gt; 附加组件</b> 中添加。Chrome 有单独的附加组件。</string>
+    <string name="tour_google_later">也可以稍后在 <b>系统更新 &gt; 附加组件</b> 中添加。Chrome 和 WebView 有单独的附加组件。</string>
     <string name="tour_google_store_heading">Play 商店与认证</string>
     <string name="tour_google_store">Play 商店随附加组件一起提供。Google 认证仅由 Google 决定。</string>
     <string name="tour_google_register">安装后，请向 Google 注册此电脑的设备 ID：打开 <b>诊断 &gt; Google 认证</b>，点击 <b>复制</b> 和 <b>打开 Google 注册页面</b>。</string>

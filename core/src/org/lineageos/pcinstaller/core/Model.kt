@@ -317,7 +317,7 @@ enum class InstallError(val code: String) {
     /** SET_DEVELOPER_KEY: the file is not an RSA public key of 2048 to 8192 bits. */
     BAD_KEY("bad_key"),
     WRONG_FLAVOR("wrong_flavor"),
-    /** The chrome add-on while google-apps (which carries Chrome) is installed. */
+    /** The chrome or webview add-on while google-apps (which carries Chrome and the WebView) is installed. */
     ADDON_INCLUDED("addon_included"),
     WRONG_BASE("wrong_base"),
     NO_ROOM("no_room"),

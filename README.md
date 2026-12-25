@@ -478,7 +478,7 @@ compression, as `device/pc/pc_x86_64/addons/make_addon.py` writes it), told by i
 existing one, or the same file when the name is already there) with a `.json` next to it (name, title and the optional `version` of `addon.json`; `ADDONS` reports it, empty when there is none), then `OK reboot=1`. An add-on
 is not signed: `bad_package` unless `addon.json` says format 1, Android 17, arch x86_64 and a name of `a-z0-9-`, and the
 image is ext4; `bad_request` for the names `google` and `none`. Updates keep `addons/`.
-The add-on `google-apps` (everything of the Google apps edition, Chrome included, over the microG edition: Google Play services, Play Store, the Googlebook apps; it replaces the `chrome` add-on: installing it removes that one, and `chrome` is refused with `addon_included` while it is in; see the
+The add-on `google-apps` (everything of the Google apps edition, Chrome and Google's WebView included, over the microG edition: Google Play services, Play Store, the Googlebook apps; it replaces the `chrome` and `webview` add-ons: installing it removes them, and they are refused with `addon_included` while it is in, `INCLUDED_IN_GOOGLE_APPS` in `addon.c` and `Updates.kt`; see the
 device README) is the one case where the edition is not told by Phonesky: its image carries the folder
 `product/etc/pc-addons/google-apps`, which `find_running_flavor` (and `Updates.findEdition`) read first as `microg`, so
 the install keeps getting the microG update with the add-on on top. `APPLY_PACKAGE` refuses that add-on alone on a system
@@ -490,7 +490,7 @@ add-on with a microG update (`bad_request` otherwise), and only the one made for
 `build` must equal the manifest's `build` (`wrong_base`; `make_addon.py --build`). The microG update is then accepted on a
 `gapps` system. The room checked first is the update's plus the add-on image. The add-on is copied after the package was
 read to its end, as `addons/<NN>-google-apps.img.tmp`, which pc-init never reads; right after the system is staged the
-image is renamed into place with its json (and the `chrome` add-on removed). If anything fails before that, the update's
+image is renamed into place with its json (and the `chrome` and `webview` add-ons removed). If anything fails before that, the update's
 files and the add-on copy are both deleted; if the add-on cannot be put in place, the staged system is removed too, so
 the install keeps starting the old system with nothing changed. The previous system (the Google apps edition) also gets
 the add-on laid over it when GRUB falls back to it: the add-on is the same set of Google apps with microG hidden, so it

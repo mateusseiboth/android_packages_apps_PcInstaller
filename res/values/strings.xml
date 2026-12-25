@@ -180,7 +180,7 @@
     <string name="error_bad_signature">This file was not made by this project or was changed. Download it again from the project page.</string>
     <string name="error_no_certificate">This computer is missing a file needed to check updates. Update once from a USB drive, then try again.</string>
     <string name="error_wrong_flavor">This update is for another edition (with or without Google services). Download the one for your edition.</string>
-    <string name="error_addon_included">This add-on is already part of the Google apps add-on. Remove that one first if you want only Chrome.</string>
+    <string name="error_addon_included">This add-on is already part of the Google apps add-on. Remove that one first if you want only this one.</string>
     <string name="error_wrong_base">This patch is for another version of the system.</string>
     <string name="error_no_room">There is not enough free space. Free some space on the computer and try again.</string>
     <string name="error_no_room_disk">The disk %1$s is full. The update needs %2$s more free space on it.</string>
@@ -429,7 +429,7 @@
     <string name="tour_google_lead">Many apps work without them, thanks to microG.</string>
     <string name="tour_google_install_heading">Install the Google apps</string>
     <string name="tour_google_installer">Turn on <b>Include Google apps</b> in the installer, or add them during the setup.</string>
-    <string name="tour_google_later">Or later, in <b>System updates &gt; Add-ons</b>. Chrome has an add-on of its own.</string>
+    <string name="tour_google_later">Or later, in <b>System updates &gt; Add-ons</b>. Chrome and the WebView have add-ons of their own.</string>
     <string name="tour_google_store_heading">Play Store and certification</string>
     <string name="tour_google_store">The Play Store comes with the add-on. Google certification depends on Google alone.</string>
     <string name="tour_google_register">After installing, register this PC\'s device ID with Google: open <b>Diagnostics &gt; Google certification</b>, click <b>Copy</b> and <b>Open Google\'s page</b>.</string>

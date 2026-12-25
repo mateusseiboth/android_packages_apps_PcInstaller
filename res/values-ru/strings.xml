@@ -179,7 +179,7 @@
     <string name="error_bad_signature">Этот файл создан не авторами проекта или был изменён. Скачайте его заново со страницы проекта.</string>
     <string name="error_no_certificate">На этом компьютере отсутствует файл, нужный для проверки обновлений. Обновитесь один раз с USB-накопителя и попробуйте снова.</string>
     <string name="error_wrong_flavor">Это обновление предназначено для другой редакции (с сервисами Google или без них). Скачайте файл для вашей редакции.</string>
-    <string name="error_addon_included">Это дополнение уже входит в дополнение с приложениями Google. Сначала удалите его, если нужен только Chrome.</string>
+    <string name="error_addon_included">Это дополнение уже входит в дополнение с приложениями Google. Сначала удалите его, если нужно только это дополнение.</string>
     <string name="error_wrong_base">Этот патч предназначен для другой версии системы.</string>
     <string name="error_no_room">Недостаточно свободного места. Освободите место на компьютере и попробуйте снова.</string>
     <string name="error_no_room_disk">Диск %1$s заполнен. Для обновления нужно ещё %2$s свободного места.</string>
@@ -426,7 +426,7 @@
     <string name="tour_google_lead">Благодаря microG многие приложения работают и без них.</string>
     <string name="tour_google_install_heading">Установка приложений Google</string>
     <string name="tour_google_installer">Включите <b>Добавить приложения Google</b> в установщике или добавьте их во время настройки.</string>
-    <string name="tour_google_later">Или позже, в разделе <b>Обновления системы &gt; Дополнения</b>. Для Chrome есть отдельное дополнение.</string>
+    <string name="tour_google_later">Или позже, в разделе <b>Обновления системы &gt; Дополнения</b>. Для Chrome и WebView есть отдельные дополнения.</string>
     <string name="tour_google_store_heading">Play Маркет и сертификация</string>
     <string name="tour_google_store">Play Маркет входит в дополнение. Сертификация Google зависит только от Google.</string>
     <string name="tour_google_register">После установки зарегистрируйте ID устройства этого ПК в Google: откройте <b>Диагностика &gt; Сертификация Google</b>, нажмите <b>Копировать</b> и <b>Открыть страницу Google</b>.</string>
