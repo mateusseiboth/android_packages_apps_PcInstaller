@@ -404,6 +404,12 @@ EFI partition was taken for the ESP. The kernel refused to mount it, and the UEF
 after copying the whole system. The source is still mounted from the first loop device, the one the ISO's file system
 is on.
 
+A loop device's backing device is `lo_rdevice` of `LOOP_GET_STATUS64` when its backing file is a device node, and
+`lo_device` (the device of the file system holding the file) otherwise. pc-init's loop device on a whole stick reads the
+node `/dev/sdX`, whose `lo_device` is the tmpfs of `/dev` (major 0, no block device): reading only `lo_device` still ended the
+chain at `loop0` on a stick written with dd or Linux Mint's USB image writer, and the install took the stick's EFI
+partition again (20261224-2034, Lenovo E41-25). Ventoy was not affected (its ISO is a file on the stick's partition).
+
 ## Secure Boot
 
 The computer starts shim (signed by Microsoft, trusted by every Secure Boot firmware), shim starts our GRUB and

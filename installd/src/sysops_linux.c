@@ -100,8 +100,13 @@ static int linux_find_loop_backing(const struct sys_env *env, const char *loop_n
 		close(fd);
 	if (failed)
 		return -1;
-	*major_out = major((dev_t)info.lo_device);
-	*minor_out = minor((dev_t)info.lo_device);
+	/* lo_device is the device of the file system that holds the backing file. When the backing file is a device
+	 * node (pc-init's loop device on the whole stick, #510), that is the tmpfs of /dev (major 0), and the disk itself is
+	 * lo_rdevice: reading lo_device there lost the live drive, and the stick's EFI partition was taken for the
+	 * ESP (#435). */
+	dev_t backing = info.lo_rdevice ? (dev_t)info.lo_rdevice : (dev_t)info.lo_device;
+	*major_out = major(backing);
+	*minor_out = minor(backing);
 	return 0;
 }
 
