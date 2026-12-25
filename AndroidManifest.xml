@@ -118,6 +118,12 @@
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
 
+        <!-- Looks for a system update every 3 hours on an installed system (AutoUpdateCheck). -->
+        <service
+            android:name=".AutoUpdateJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
         <receiver
             android:name=".LauncherEntry$OnBoot"
             android:exported="true">

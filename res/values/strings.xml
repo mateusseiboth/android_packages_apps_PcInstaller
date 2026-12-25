@@ -492,4 +492,8 @@
     <string name="patch_developer">Test patch signed with your key</string>
     <string name="package_developer_note">This test patch is signed with your key, not by the project.</string>
     <string name="error_bad_key">This file is not an RSA public key. Choose the public key file (PEM or DER), not the private key.</string>
+    <!-- The periodic update check (AutoUpdateCheck). -->
+    <string name="auto_update_channel">System updates</string>
+    <string name="auto_update_title">System update available</string>
+    <string name="auto_update_body">LineageOS %1$s is ready to download.</string>
 </resources>

@@ -15,6 +15,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         LauncherEntry.choose(this)
+        AutoUpdateCheck.schedule(this)
         val isLive = LauncherEntry.isLiveSession()
         val viewModel = ViewModelProvider(this)[InstallerViewModel::class.java]
         if (!isLive) nameAsUpdates()
