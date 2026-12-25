@@ -490,4 +490,9 @@
     <string name="patch_developer">用你的密钥签名的测试补丁</string>
     <string name="package_developer_note">此测试补丁由你的密钥签名，而不是由项目签名。</string>
     <string name="error_bad_key">此文件不是 RSA 公钥。请选择公钥文件（PEM 或 DER），不要选择私钥。</string>
+    <!-- The periodic update check (AutoUpdateCheck). -->
+    <string name="auto_update_channel">系统更新</string>
+    <string name="auto_update_title">有可用的系统更新</string>
+    <string name="auto_update_body">LineageOS %1$s 可供下载。</string>
+    <string name="auto_update_dismiss">不再提醒</string>
 </resources>

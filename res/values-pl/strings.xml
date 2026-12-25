@@ -477,4 +477,9 @@
     <string name="patch_developer">Łatka testowa podpisana Twoim kluczem</string>
     <string name="package_developer_note">Ta łatka testowa jest podpisana Twoim kluczem, a nie przez projekt.</string>
     <string name="error_bad_key">Ten plik nie jest kluczem publicznym RSA. Wybierz plik klucza publicznego (PEM lub DER), a nie klucz prywatny.</string>
+    <!-- The periodic update check (AutoUpdateCheck). -->
+    <string name="auto_update_channel">Aktualizacje systemu</string>
+    <string name="auto_update_title">Dostępna aktualizacja systemu</string>
+    <string name="auto_update_body">LineageOS %1$s jest gotowy do pobrania.</string>
+    <string name="auto_update_dismiss">Nie przypominaj ponownie</string>
 </resources>

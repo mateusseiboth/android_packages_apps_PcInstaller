@@ -489,4 +489,9 @@
     <string name="patch_developer">Тестовый патч, подписанный вашим ключом</string>
     <string name="package_developer_note">Этот тестовый патч подписан вашим ключом, а не проектом.</string>
     <string name="error_bad_key">Этот файл не является открытым ключом RSA. Выберите файл открытого ключа (PEM или DER), а не закрытый ключ.</string>
+    <!-- The periodic update check (AutoUpdateCheck). -->
+    <string name="auto_update_channel">Обновления системы</string>
+    <string name="auto_update_title">Доступно обновление системы</string>
+    <string name="auto_update_body">LineageOS %1$s готов к загрузке.</string>
+    <string name="auto_update_dismiss">Больше не напоминать</string>
 </resources>

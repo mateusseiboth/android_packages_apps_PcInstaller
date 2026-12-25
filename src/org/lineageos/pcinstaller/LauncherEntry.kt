@@ -49,6 +49,7 @@ object LauncherEntry {
         override fun onReceive(context: Context, intent: Intent) {
             if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
             choose(context)
+            AutoUpdateCheck.schedule(context)
             if (isLiveSession()) LiveTour.scheduleFirstOpen(context)
         }
     }
