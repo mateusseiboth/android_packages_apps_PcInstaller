@@ -444,8 +444,37 @@ static int remove_addon_files(const char *dir, const char *file)
 	return remove_tree(path) || failed;
 }
 
-/* Where z goes in addons/ (the same name keeps its place) and the chrome add-on it replaces; the checks of a
- * person's add-on. */
+/* The add-ons whose files google-apps carries too. */
+static const char *const INCLUDED_IN_GOOGLE_APPS[INCLUDED_ADDONS] = { CHROME_ADDON, WEBVIEW_ADDON };
+
+static int is_included_in_google_apps(const char *name)
+{
+	for (int i = 0; i < INCLUDED_ADDONS; i++)
+		if (!strcmp(name, INCLUDED_IN_GOOGLE_APPS[i]))
+			return 1;
+	return 0;
+}
+
+/* google-apps has the files of the add-ons it includes: the same commit takes the installed ones out. */
+static void plan_included_removal(const struct addon_file *files, int count, struct addon_stage *st)
+{
+	for (int i = 0; i < INCLUDED_ADDONS; i++) {
+		const struct addon_file *included = find_file(files, count, INCLUDED_IN_GOOGLE_APPS[i]);
+		if (included && !included->info.is_bundled)
+			snprintf(st->included[i], sizeof st->included[i], "%s", included->file);
+	}
+}
+
+static int remove_included_addons(const struct addon_stage *st)
+{
+	int failed = 0;
+	for (int i = 0; i < INCLUDED_ADDONS; i++)
+		failed |= *st->included[i] && remove_addon_files(st->dir, st->included[i]);
+	return failed;
+}
+
+/* Where z goes in addons/ (the same name keeps its place) and the add-ons it replaces; the checks of a person's
+ * add-on. */
 static const char *plan_addon(const struct addon_run *r, const struct addon_zip *z, struct addon_stage *st)
 {
 	static struct addon_file files[MAX_ADDONS];
@@ -455,8 +484,9 @@ static const char *plan_addon(const struct addon_run *r, const struct addon_zip 
 	int prefix = find_next_prefix(files, count);
 	if (!error && same && same->info.is_bundled)
 		error = "bad_request";
-	/* Chrome is part of google-apps: refuse it while that one is in, so the same files never come from two add-ons. */
-	if (!error && !strcmp(z->name, CHROME_ADDON) && find_file(files, count, GOOGLE_APPS_ADDON))
+	/* Chrome and the WebView are part of google-apps: refuse them while that one is in, so the same files never come
+	 * from two add-ons. */
+	if (!error && is_included_in_google_apps(z->name) && find_file(files, count, GOOGLE_APPS_ADDON))
 		error = "addon_included";
 	if (!error && !same && (prefix > LAST_PREFIX || count >= MAX_ADDONS))
 		error = "io";
@@ -468,10 +498,8 @@ static const char *plan_addon(const struct addon_run *r, const struct addon_zip 
 		snprintf(st->stem, sizeof st->stem, "%.*s", (int)strlen(same->file) - 4, same->file);
 	if (!same)
 		snprintf(st->stem, sizeof st->stem, "%02d-%s", prefix, z->name);
-	/* google-apps has the chrome add-on's files: the same commit takes that one out. */
-	const struct addon_file *chrome = !strcmp(z->name, GOOGLE_APPS_ADDON) ? find_file(files, count, CHROME_ADDON) : NULL;
-	if (chrome && !chrome->info.is_bundled)
-		snprintf(st->chrome, sizeof st->chrome, "%s", chrome->file);
+	if (!strcmp(z->name, GOOGLE_APPS_ADDON))
+		plan_included_removal(files, count, st);
 	return NULL;
 }
 
@@ -497,7 +525,7 @@ const char *stage_addon(const char *folder, const struct addon_zip *z, copy_prog
 	return error ? error : write_stage(out, on_bytes, ctx);
 }
 
-/* The image takes its name, then the json that says who added it; the chrome add-on goes. */
+/* The image takes its name, then the json that says who added it; the add-ons google-apps includes go. */
 const char *commit_addon(struct addon_stage *st)
 {
 	char tmp[PATH_MAX], path[PATH_MAX];
@@ -510,7 +538,7 @@ const char *commit_addon(struct addon_stage *st)
 		remove_tree(path);
 		return "io";
 	}
-	return *st->chrome && remove_addon_files(st->dir, st->chrome) ? "io" : NULL;
+	return remove_included_addons(st) ? "io" : NULL;
 }
 
 void drop_addon(struct addon_stage *st)

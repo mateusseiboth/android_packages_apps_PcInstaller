@@ -91,7 +91,8 @@ data class Offer(
 }
 
 object Updates {
-    private const val CHROME_ADDON = "chrome"
+    /** The add-ons whose files the google-apps add-on carries too (installd/src/addon.c, INCLUDED_IN_GOOGLE_APPS). */
+    private val INCLUDED_IN_GOOGLE_APPS = setOf("chrome", "webview")
     private const val GOOGLE_APPS_MARK = "product/etc/pc-addons/google-apps"
 
     /** The marks pc-installd reads for the edition (installd/src/source.c, FLAVOR_MARKS), relative to /system. */
@@ -140,8 +141,8 @@ object Updates {
     fun findAddonOffers(addons: List<CatalogAddon>, flavor: String, installed: List<Addon>): List<AddonOffer> {
         val byName = installed.associateBy { it.name }
         return addons
-            // The google-apps add-on carries Chrome: with it installed the chrome add-on is not offered.
-            .filter { !(it.name == CHROME_ADDON && GOOGLE_APPS_ADDON in byName) }
+            // The google-apps add-on carries Chrome and the WebView: with it installed their add-ons are not offered.
+            .filter { !(it.name in INCLUDED_IN_GOOGLE_APPS && GOOGLE_APPS_ADDON in byName) }
             .filter { it.name.isNotEmpty() && it.url.isNotEmpty() && (it.flavors.isEmpty() || flavor in it.flavors) }
             .mapNotNull { offerFor(it, byName[it.name]) }
     }

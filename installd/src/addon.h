@@ -19,8 +19,11 @@
 #define ADDON_BUILD_MAX 23
 /* The Google services on top of the microG edition (addons/make_addon.py google-apps). */
 #define GOOGLE_APPS_ADDON "google-apps"
-/* Chrome for desktop has its own add-on and the google-apps add-on carries the same files: the two never stack. */
+/* Chrome for desktop and Google's WebView have their own add-ons, and the google-apps add-on carries the same files:
+ * neither stacks with google-apps. */
 #define CHROME_ADDON "chrome"
+#define WEBVIEW_ADDON "webview"
+#define INCLUDED_ADDONS 2 /* how many add-ons google-apps includes (addon.c INCLUDED_IN_GOOGLE_APPS) */
 /* Add-on zips on the live USB drive, at the root of the partition holding the live system (pc-init lays them over the
  * live session; the installer copies the Google apps one into a new install instead of downloading it). */
 #define LIVE_ADDONS_DIR "lineage-pc-addons"
@@ -40,7 +43,8 @@ struct addon_stage {
 	const struct addon_zip *z;
 	char dir[PATH_MAX / 2 + 16];   /* <install folder>/addons */
 	char stem[NAME_MAX + 1];       /* NN-name */
-	char chrome[NAME_MAX + 1];     /* the chrome add-on's image, taken out on commit; empty when none */
+	char included[INCLUDED_ADDONS][NAME_MAX + 1]; /* images of the add-ons google-apps includes, taken out on
+							 commit; empty when none */
 	int is_staged;
 };
 
@@ -56,9 +60,9 @@ struct addon_info {
 int is_addon_zip(int fd);
 /* Errors: bad_package (not a stored zip, wrong format, Android or architecture, not an ext4 image). */
 const char *open_addon_zip(struct addon_zip *z, int fd);
-/* Installing google-apps removes the chrome add-on in the same call (its files are in google-apps).
- * Errors: not_installed, mount_failed, bad_request (a name the installer keeps), addon_included (chrome while
- * google-apps is installed), no_room, io.
+/* Installing google-apps removes the chrome and webview add-ons in the same call (their files are in google-apps).
+ * Errors: not_installed, mount_failed, bad_request (a name the installer keeps), addon_included (chrome or webview
+ * while google-apps is installed), no_room, io.
  * Progress steps: prepare, system, finish. */
 int run_add_addon(const struct apply_job *job, const struct addon_zip *z, install_progress progress, void *ctx,
 		  const char **error);
@@ -66,7 +70,8 @@ int run_add_addon(const struct apply_job *job, const struct addon_zip *z, instal
  * not read. The caller checked the room. Errors: bad_request, addon_included, bad_package, no_room, io. */
 const char *stage_addon(const char *folder, const struct addon_zip *z, copy_progress on_bytes, void *ctx,
 			struct addon_stage *out);
-/* Renames the staged image into place, writes its json and takes the chrome add-on out (google-apps). Errors: io. */
+/* Renames the staged image into place, writes its json and takes the chrome and webview add-ons out (google-apps).
+ * Errors: io. */
 const char *commit_addon(struct addon_stage *st);
 /* Deletes a staged image that was not committed. */
 void drop_addon(struct addon_stage *st);

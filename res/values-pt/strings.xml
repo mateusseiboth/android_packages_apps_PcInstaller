@@ -179,7 +179,7 @@
     <string name="error_bad_signature">Este arquivo não foi feito por este projeto ou foi alterado. Baixe-o de novo pela página do projeto.</string>
     <string name="error_no_certificate">Falta neste computador um arquivo necessário para verificar atualizações. Atualize uma vez por um pendrive e tente de novo.</string>
     <string name="error_wrong_flavor">Esta atualização é de outra edição (com ou sem serviços do Google). Baixe a da sua edição.</string>
-    <string name="error_addon_included">Este add-on já faz parte do add-on de apps do Google. Remova esse primeiro se quiser só o Chrome.</string>
+    <string name="error_addon_included">Este add-on já faz parte do add-on de apps do Google. Remova esse primeiro se quiser só este.</string>
     <string name="error_wrong_base">Esta correção é para outra versão do sistema.</string>
     <string name="error_no_room">Não há espaço livre suficiente. Libere espaço no computador e tente de novo.</string>
     <string name="error_no_room_disk">O disco %1$s está cheio. A atualização precisa de mais %2$s livres nele.</string>
@@ -427,7 +427,7 @@
     <string name="tour_google_lead">Muitos apps funcionam sem eles, com o microG.</string>
     <string name="tour_google_install_heading">Instalar os apps do Google</string>
     <string name="tour_google_installer">Ative <b>Incluir os apps do Google</b> no instalador, ou adicione durante a configuração.</string>
-    <string name="tour_google_later">Ou depois, em <b>Atualizações do sistema &gt; Complementos</b>. O Chrome tem um complemento próprio.</string>
+    <string name="tour_google_later">Ou depois, em <b>Atualizações do sistema &gt; Complementos</b>. O Chrome e o WebView têm complementos próprios.</string>
     <string name="tour_google_store_heading">Play Store e certificação</string>
     <string name="tour_google_store">A Play Store vem com o complemento. A certificação do Google depende somente do Google.</string>
     <string name="tour_google_register">Depois de instalar, registre o ID deste PC no Google: abra <b>Diagnóstico &gt; Certificação do Google</b>, clique em <b>Copiar</b> e em <b>Abrir a página do Google</b>.</string>
