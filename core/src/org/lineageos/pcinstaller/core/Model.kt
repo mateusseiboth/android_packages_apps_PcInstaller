@@ -148,6 +148,8 @@ data class PackageInfo(
     val size: Long,
     /** Updates only: the add-on downloaded to go in with it (google-apps for the Google apps edition), or empty. */
     val companion: String = "",
+    /** A test patch signed with the person's own key (developer mode), not with the project's. */
+    val isDeveloperSigned: Boolean = false,
 ) {
     /** Why this file does not fit the running system, or null; pc-installd checks it again on APPLY_PACKAGE. */
     fun blockedBy(): InstallError? = MISMATCHES.getValue(type)(this)
@@ -176,7 +178,19 @@ data class Patch(
     val description: String,
     val replacesKernel: Boolean,
     val replacesInitrd: Boolean,
+    /** Applied with the person's own key (developer mode); turning the mode off removes it. */
+    val isDeveloperSigned: Boolean = false,
 )
+
+/**
+ * Developer mode (DEVELOPER_MODE): patches signed with the person's own key are accepted while it is on. fingerprint:
+ * the sha256 of that public key, as `openssl pkey -pubin -outform DER | sha256sum` prints it.
+ */
+data class DeveloperMode(val isOn: Boolean, val fingerprint: String) {
+    companion object {
+        val OFF = DeveloperMode(false, "")
+    }
+}
 
 /** An add-on laid over the running system at boot (ADDONS); isBundled: the installer wrote it, so it stays. */
 data class Addon(
@@ -300,6 +314,8 @@ enum class InstallError(val code: String) {
     BAD_PACKAGE("bad_package"),
     BAD_SIGNATURE("bad_signature"),
     NO_CERTIFICATE("no_certificate"),
+    /** SET_DEVELOPER_KEY: the file is not an RSA public key of 2048 to 8192 bits. */
+    BAD_KEY("bad_key"),
     WRONG_FLAVOR("wrong_flavor"),
     /** The chrome add-on while google-apps (which carries Chrome) is installed. */
     ADDON_INCLUDED("addon_included"),

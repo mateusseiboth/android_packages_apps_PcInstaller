@@ -283,8 +283,9 @@ static int save_patch_json(struct apply_run *r, int kernel, int initrd)
 	char *text = malloc(cap);
 	if (!text)
 		return -1;
-	snprintf(text, cap, "%.*s,\n  \"replaced_kernel\": %s,\n  \"replaced_initrd\": %s\n}\n", (int)end, json,
-		 kernel ? "true" : "false", initrd ? "true" : "false");
+	snprintf(text, cap, "%.*s,\n  \"replaced_kernel\": %s,\n  \"replaced_initrd\": %s,\n  \"developer_signed\": %s\n}\n",
+		 (int)end, json, kernel ? "true" : "false", initrd ? "true" : "false",
+		 r->pkg->is_developer_signed ? "true" : "false");
 	int failed = save_text_file(in_patches(r, r->m->name, ".json"), text);
 	free(text);
 	return failed;
@@ -761,6 +762,85 @@ int run_remove_patch(const struct apply_job *job, const char *name, const char *
 		*error = "io";
 	*error = *error ? *error : save_entry(r);
 	remove_tree(PACKAGE_CACHE);
+	sync();
+	checkpoint_fs(r->folder);
+	end_run(r);
+	return *error ? -1 : 0;
+}
+
+/* ---- the developer mode (docs/UPDATES.md, "Developer mode") --------------------------- */
+
+#define DEVELOPER_KEY_MAX (16 * 1024)
+
+/* Written whole to DEVELOPER_KEY.tmp (0600 where the file system keeps modes), then renamed into place. */
+static int save_key_file(const char *path, const unsigned char *der, size_t len)
+{
+	char tmp[PATH_MAX];
+	snprintf(tmp, sizeof tmp, "%s.tmp", path);
+	int fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC | O_NOFOLLOW, 0600);
+	if (fd < 0)
+		return -1;
+	int failed = write_all(fd, der, len) || fsync(fd);
+	failed = close(fd) || failed;
+	return failed || rename(tmp, path) ? -1 : 0;
+}
+
+int read_developer_key(const struct apply_job *job, unsigned char **der, size_t *len)
+{
+	struct apply_run *r = start_run(job, on_no_progress, NULL);
+	const char *error = r ? open_folder(r) : "io";
+	int found = !error && !load_file(in_folder(r, DEVELOPER_KEY), DEVELOPER_KEY_MAX, der, len);
+	if (r)
+		end_run(r);
+	return error ? -1 : found ? 0 : 1;
+}
+
+int run_save_developer_key(const struct apply_job *job, const unsigned char *der, size_t len, const char **error)
+{
+	struct apply_run *r = start_run(job, on_no_progress, NULL);
+	*error = r ? NULL : "io";
+	if (!r)
+		return -1;
+	*error = len > DEVELOPER_KEY_MAX ? "bad_key" : open_folder(r);
+	if (!*error && save_key_file(in_folder(r, DEVELOPER_KEY), der, len))
+		*error = find_io_error();
+	sync();
+	checkpoint_fs(r->folder);
+	end_run(r);
+	return *error ? -1 : 0;
+}
+
+struct developer_patches {
+	char names[MAX_PATCHES][64];
+	int count;
+};
+
+static void add_developer_patch(void *ctx, const struct manifest *patch)
+{
+	struct developer_patches *found = ctx;
+	if (patch->is_developer_signed && found->count < MAX_PATCHES)
+		snprintf(found->names[found->count++], sizeof found->names[0], "%s", patch->name);
+}
+
+int run_remove_developer_key(const struct apply_job *job, int *removed, const char **error)
+{
+	struct apply_run *r = start_run(job, on_no_progress, NULL);
+	struct developer_patches found = { .count = 0 };
+	*removed = 0;
+	*error = r ? NULL : "io";
+	if (!r)
+		return -1;
+	*error = open_folder(r);
+	if (!*error)
+		each_patch(r, add_developer_patch, &found);
+	for (int i = 0; !*error && i < found.count; i++)
+		*error = drop_patch(r, found.names[i]) ? "io" : NULL;
+	if (!*error && unlink(in_folder(r, DEVELOPER_KEY)) && errno != ENOENT)
+		*error = "io";
+	*removed = found.count;
+	*error = *error ? *error : save_entry(r);
+	if (found.count)
+		remove_tree(PACKAGE_CACHE);
 	sync();
 	checkpoint_fs(r->folder);
 	end_run(r);

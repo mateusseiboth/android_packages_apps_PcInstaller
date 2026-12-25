@@ -52,6 +52,17 @@ int run_remove_patch(const struct apply_job *job, const char *name, const char *
 typedef void (*patch_listener)(void *ctx, const struct manifest *patch);
 /* Every patch in name order (patches/NAME.json); -1 when the install cannot be mounted. */
 int list_patches(const struct apply_job *job, patch_listener each, void *ctx);
+/* The developer mode's key (layout.h DEVELOPER_KEY) into *der: 0, 1 when the mode is off (no key), -1 when the
+ * install cannot be mounted. */
+int read_developer_key(const struct apply_job *job, unsigned char **der, size_t *len);
+/* Turns the developer mode on with der (already checked by read_key_fingerprint). Errors: bad_key (too large),
+ * not_installed, mount_failed, io, no_room. */
+int run_save_developer_key(const struct apply_job *job, const unsigned char *der, size_t len, const char **error);
+/* Turns the developer mode off: every patch accepted with the key goes (as REMOVE_PATCH would), then the key.
+ * *removed: how many patches went (a restart puts the system back as it was). Errors: not_installed, mount_failed,
+ * io, menu_failed. */
+int run_remove_developer_key(const struct apply_job *job, int *removed, const char **error);
+
 /* Deletes the previous system (system.old.img or system.old/) to make room, and refreshes the boot menus.
  * Errors: not_installed, mount_failed, io, menu_failed. */
 int run_drop_previous(const struct apply_job *job, const char **error);

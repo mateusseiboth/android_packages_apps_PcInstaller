@@ -15,6 +15,9 @@
 /* The builder's certificate, kept in the install folder too: it checks update packages when no ESP of the
  * install's disk has EFI/LineageOS (a BIOS install, or a disk whose only ESP is elsewhere). */
 #define UPDATE_KEY "ENROLL_THIS_KEY_IN_MOKMANAGER.der"
+/* The developer mode's public key (DER), only while the mode is on: patches signed with it are accepted
+ * (docs/UPDATES.md, "Developer mode"). Mode 0600; turning the mode off deletes it with the patches it signed. */
+#define DEVELOPER_KEY "developer-key.der"
 
 /* PREVIOUS_* flags (grubcfg.h) from what the folder at dir holds: a previous or staged system, and the
  * kernel and initrd from before the last update or kernel patch. */

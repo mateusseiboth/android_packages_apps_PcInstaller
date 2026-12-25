@@ -455,4 +455,22 @@
     <string name="tour_ready_note">安装程序可以保留本次会话的语言、键盘、时区、深色模式和 Wi-Fi 网络。</string>
     <string name="tour_ready_install">立即安装</string>
     <string name="tour_ready_keep">继续试用</string>
+    <!-- Developer mode: test patches signed with the person's own key (#582). -->
+    <string name="developer_section">开发者模式</string>
+    <string name="developer_off_hint">安装用你自己的密钥签名的测试补丁。</string>
+    <string name="developer_turn_on">开启</string>
+    <string name="developer_turn_off">关闭</string>
+    <string name="developer_on_title">要开启开发者模式吗？</string>
+    <string name="developer_on_warning">用你的密钥签名的补丁可以修改系统，并可能导致系统无法启动。只有在你自己制作补丁时才开启。接下来，请选择你的公钥文件。</string>
+    <string name="developer_choose_key">选择密钥</string>
+    <string name="developer_on_hint">开发者模式已开启。这台电脑接受用你的密钥签名的补丁。</string>
+    <string name="developer_fingerprint">密钥：%1$s</string>
+    <string name="developer_off_title">要关闭开发者模式吗？</string>
+    <string name="developer_off_warning">你的密钥以及用它签名的所有补丁都会被移除。重启即可完成。</string>
+    <string name="developer_on_done">开发者模式已开启。</string>
+    <string name="developer_off_done">开发者模式已关闭。</string>
+    <string name="developer_off_restart">开发者模式已关闭。重启即可移除测试补丁。</string>
+    <string name="patch_developer">用你的密钥签名的测试补丁</string>
+    <string name="package_developer_note">此测试补丁由你的密钥签名，而不是由项目签名。</string>
+    <string name="error_bad_key">此文件不是 RSA 公钥。请选择公钥文件（PEM 或 DER），不要选择私钥。</string>
 </resources>

@@ -21,6 +21,7 @@
 #include "menus.h"
 #include "mok.h"
 #include "package.h"
+#include "pkgsig.h"
 #include "plan.h"
 #include "proto.h"
 #include "util.h"
@@ -609,17 +610,23 @@ static int load_certificate(struct server *s, const struct partition *target, un
 	return load_from_partition(s, target, "key", 0, folder_key, der, len);
 }
 
+/* The builder's certificate always; the developer mode's key too while the mode is on. */
 static const char *open_request_package(const struct request *q, struct apply_job *job, struct package *pkg)
 {
-	unsigned char *der = NULL;
-	size_t len = 0;
+	struct trusted_keys keys = { 0 };
+	unsigned char *der = NULL, *developer = NULL;
+	size_t len = 0, developer_len = 0;
 	const char *error = q->fd < 0 ? "bad_request" : open_running(q, job);
 	if (error)
 		return error;
 	if (load_certificate(q->s, job->target, &der, &len))
 		return "no_certificate";
-	error = open_package(pkg, q->fd, der, len);
+	keys = (struct trusted_keys){ der, len, NULL, 0 };
+	if (!read_developer_key(job, &developer, &developer_len))
+		keys = (struct trusted_keys){ der, len, developer, developer_len };
+	error = open_package_trusting(pkg, q->fd, &keys);
 	free(der);
+	free(developer);
 	return error;
 }
 
@@ -646,6 +653,12 @@ static void add_package_fields(struct line *l, const struct manifest *m, const s
 	for (size_t i = 0; i < sizeof ROLES / sizeof *ROLES; i++)
 		line_add_u64(l, ROLES[i], find_manifest_file(m, ROLES[i]) != NULL);
 	line_add_u64(l, "size", measure_package(m));
+}
+
+/* PACKAGE_INFO: accepted with the developer mode's key, not the builder's. */
+static void add_signer_field(struct line *l, const struct package *pkg)
+{
+	line_add_u64(l, "developer", (unsigned long long)pkg->is_developer_signed);
 }
 
 /* An add-on zip (addon.h) shares PACKAGE_INFO and APPLY_PACKAGE: it is told by its content. It is not signed. */
@@ -698,6 +711,7 @@ static const char *handle_package_info(const struct request *q)
 	if (!error) {
 		job.current_flavor = find_running_flavor(q->s->env);
 		add_package_fields(q->ok, &pkg.manifest, &job);
+		add_signer_field(q->ok, &pkg);
 	}
 	close_package(&pkg);
 	return error;
@@ -800,6 +814,7 @@ static void send_patch(void *ctx, const struct manifest *patch)
 	line_add(&l, "description", patch->description);
 	line_add_u64(&l, "kernel", find_manifest_file(patch, "kernel") != NULL);
 	line_add_u64(&l, "initrd", find_manifest_file(patch, "initrd") != NULL);
+	line_add_u64(&l, "developer", (unsigned long long)patch->is_developer_signed);
 	send_line(q, &l);
 }
 
@@ -821,6 +836,77 @@ static const char *handle_remove_patch(const struct request *q)
 		run_remove_patch(&job, name, &error);
 	if (!error)
 		line_add_u64(q->ok, "reboot", 1);
+	return error;
+}
+
+/* ---- the developer mode (docs/UPDATES.md, "Developer mode") --------------------------- */
+
+#define DEVELOPER_KEY_MAX_BYTES (16 * 1024)
+
+/* The whole small file behind fd (the public key the person picked); -1 when empty, unreadable or larger. */
+static int read_fd_file(int fd, size_t max, unsigned char **data, size_t *len)
+{
+	unsigned char *buf = malloc(max + 1);
+	size_t got = 0;
+	for (ssize_t n = 1; buf && n > 0 && got <= max; got += n > 0 ? (size_t)n : 0)
+		n = read(fd, buf + got, max + 1 - got);
+	if (!buf || !got || got > max) {
+		free(buf);
+		return -1;
+	}
+	*data = buf;
+	*len = got;
+	return 0;
+}
+
+/* OK enabled=0/1 fingerprint=: whether patches signed with the person's own key are accepted, and that key. */
+static const char *handle_developer_mode(const struct request *q)
+{
+	struct apply_job job;
+	unsigned char *der = NULL;
+	size_t len = 0;
+	char fingerprint[SHA256_HEX] = "";
+	const char *error = open_running(q, &job);
+	int state = error ? -1 : read_developer_key(&job, &der, &len);
+	if (error || state < 0)
+		return error ? error : "mount_failed";
+	int is_on = state == 0 && !read_key_fingerprint(der, len, fingerprint);
+	free(der);
+	line_add_u64(q->ok, "enabled", (unsigned long long)is_on);
+	line_add(q->ok, "fingerprint", fingerprint);
+	return NULL;
+}
+
+/* +fd: the person's public key (DER SubjectPublicKeyInfo or certificate, RSA of 2048 bits or more). Turns the mode
+ * on, or replaces the key. OK fingerprint=. */
+static const char *handle_set_developer_key(const struct request *q)
+{
+	struct apply_job job;
+	unsigned char *der = NULL;
+	size_t len = 0;
+	char fingerprint[SHA256_HEX] = "";
+	const char *error = q->fd < 0 ? "bad_request" : open_running(q, &job);
+	if (!error && (read_fd_file(q->fd, DEVELOPER_KEY_MAX_BYTES, &der, &len) || read_key_fingerprint(der, len, fingerprint)))
+		error = "bad_key";
+	if (!error)
+		run_save_developer_key(&job, der, len, &error);
+	free(der);
+	if (!error)
+		line_add(q->ok, "fingerprint", fingerprint);
+	return error;
+}
+
+/* Turns the mode off: the patches signed with the key go, then the key. OK reboot=0/1. */
+static const char *handle_remove_developer_key(const struct request *q)
+{
+	struct apply_job job;
+	int removed = 0;
+	const char *error = open_running(q, &job);
+	if (!error)
+		run_remove_developer_key(&job, &removed, &error);
+	q->s->count = 0; /* free space changed */
+	if (!error)
+		line_add_u64(q->ok, "reboot", removed > 0);
 	return error;
 }
 
@@ -1238,6 +1324,8 @@ static const struct {
 	{ "SET_BOOT_ENTRY", handle_set_boot_entry }, { "ADD_BOOT_COPY", handle_add_boot_copy },
 	{ "REMOVE_BOOT_COPY", handle_remove_boot_copy }, { "SET_BOOT_ORDER", handle_set_boot_order }, { "REMOVE_INSTALL", handle_remove_install },
 	{ "SET_BOOT_TRIES", handle_set_boot_tries }, { "SET_NEXT_BOOT", handle_set_next_boot },
+	{ "DEVELOPER_MODE", handle_developer_mode }, { "SET_DEVELOPER_KEY", handle_set_developer_key },
+	{ "REMOVE_DEVELOPER_KEY", handle_remove_developer_key },
 };
 
 static const char *dispatch(const struct request *q)
