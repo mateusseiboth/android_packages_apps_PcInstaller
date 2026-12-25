@@ -455,4 +455,21 @@
     <string name="tour_ready_note">安装程序可以保留本次会话的语言、键盘、时区、深色模式和 Wi-Fi 网络。</string>
     <string name="tour_ready_install">立即安装</string>
     <string name="tour_ready_keep">继续试用</string>
+    <string name="google_apps_title">Google 应用</string>
+    <string name="google_apps_switch">包含 Google 应用</string>
+    <string name="google_apps_hint_download">首次启动即可使用 Play 商店和 Google 应用，将在安装期间下载。</string>
+    <string name="google_apps_hint_stick">首次启动即可使用 Play 商店和 Google 应用，将从 U 盘复制。</string>
+    <string name="error_google_apps_offline">无法获取 Google 应用。请连接网络，或关闭 Google 应用。</string>
+    <string name="error_google_apps_missing">此版本的 Google 应用暂不可用。请关闭 Google 应用，并在首次启动后再添加。</string>
+    <string name="summary_google_apps">Google 应用</string>
+    <string name="summary_google_apps_download">包含，安装期间下载</string>
+    <string name="summary_google_apps_stick">包含，从 U 盘复制</string>
+    <string name="google_apps_failed_title">未能下载 Google 应用</string>
+    <string name="google_apps_failed_body">请检查网络连接后再次点击“安装”，或跳过 Google 应用直接安装。</string>
+    <string name="google_apps_failed_room">内存不足，无法下载。请先跳过 Google 应用进行安装，并在首次启动后再添加。</string>
+    <string name="google_apps_failed_skip">跳过并安装</string>
+    <string name="step_addon">正在添加 Google 应用</string>
+    <string name="stage_addon">Google 应用</string>
+    <string name="downloading_google_apps_title">正在下载 Google 应用…</string>
+    <string name="done_google_apps_missing">未添加 Google 应用。你可以在首次启动时或“系统更新”中添加。</string>
 </resources>
