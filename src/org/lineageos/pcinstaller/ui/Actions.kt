@@ -51,6 +51,12 @@ class Actions(
     val askRemovePatch: (Patch) -> Unit,
     val cancelRemovePatch: () -> Unit,
     val removePatch: () -> Unit,
+    /** Developer mode: the warning before turning it on, the key picker after it, and turning it off. */
+    val askDeveloperOn: () -> Unit,
+    val askDeveloperOff: () -> Unit,
+    val closeDeveloperDialog: () -> Unit,
+    val pickDeveloperKey: () -> Unit,
+    val turnOffDeveloperMode: () -> Unit,
     val askRemoveAddon: (Addon) -> Unit,
     val cancelRemoveAddon: () -> Unit,
     val removeAddon: () -> Unit,

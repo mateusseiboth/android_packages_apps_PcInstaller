@@ -18,6 +18,12 @@ enum class Task { INSTALL, UPDATE, REMOVE, APPLY_UPDATE, APPLY_PATCH, REMOVE_PAT
     DOWNLOAD_GOOGLE_APPS,
 }
 
+/** The confirmation that is open on the developer mode card. */
+enum class DeveloperDialog { TURN_ON, TURN_OFF }
+
+/** What the last change of developer mode did; OFF_RESTART: test patches were removed and a restart finishes it. */
+enum class DeveloperResult { ON, OFF, OFF_RESTART }
+
 data class FlowState(
     val screen: Screen = Screen.WELCOME,
     val source: SourceInfo? = null,
@@ -64,6 +70,10 @@ data class FlowState(
     val isLoadersKept: Boolean = false,
     val isConfirmingLoaders: Boolean = false,
     val loadersResult: LoadersResult? = null,
+    /** Update home: developer mode (null when unknown or not an installed system), its open dialog, and the last change. */
+    val developerMode: DeveloperMode? = null,
+    val developerDialog: DeveloperDialog? = null,
+    val developerResult: DeveloperResult? = null,
     /** Every disk the daemon and Disks know, for the disk cards. */
     val disks: List<DiskInfo> = emptyList(),
     /** "Keep the settings from this session": a live install only. */
@@ -131,6 +141,7 @@ sealed interface FlowEvent {
         val running: RunningBuild? = null,
         val addons: List<Addon> = emptyList(),
         val isLoadersKept: Boolean = false,
+        val developerMode: DeveloperMode? = null,
     ) : FlowEvent
     data class LoadFailed(val error: InstallError) : FlowEvent
     data class PartitionChosen(val partition: Partition, val state: InstallState) : FlowEvent
@@ -181,6 +192,11 @@ sealed interface FlowEvent {
     data object LoadersCancelled : FlowEvent
     data class LoadersReinstalled(val result: LoadersResult) : FlowEvent
     data class LoadersFailed(val error: InstallError) : FlowEvent
+    data object DeveloperOnAsked : FlowEvent
+    data object DeveloperOffAsked : FlowEvent
+    data object DeveloperDialogClosed : FlowEvent
+    data class DeveloperModeChanged(val mode: DeveloperMode, val result: DeveloperResult) : FlowEvent
+    data class DeveloperModeFailed(val error: InstallError) : FlowEvent
     data class DisksLoaded(val disks: List<DiskInfo>) : FlowEvent
     data class FormatDiskAsked(val disk: DiskInfo) : FlowEvent
     data object FormatDiskCancelled : FlowEvent
@@ -289,6 +305,11 @@ object InstallerFlow {
         FlowEvent.LoadersCancelled -> s.copy(isConfirmingLoaders = false)
         is FlowEvent.LoadersReinstalled -> s.copy(isConfirmingLoaders = false, loadersResult = e.result, error = null)
         is FlowEvent.LoadersFailed -> s.copy(isConfirmingLoaders = false, loadersResult = null, error = e.error)
+        FlowEvent.DeveloperOnAsked -> s.copy(developerDialog = DeveloperDialog.TURN_ON, developerResult = null, error = null)
+        FlowEvent.DeveloperOffAsked -> s.copy(developerDialog = DeveloperDialog.TURN_OFF, developerResult = null, error = null)
+        FlowEvent.DeveloperDialogClosed -> s.copy(developerDialog = null)
+        is FlowEvent.DeveloperModeChanged -> s.copy(developerMode = e.mode, developerDialog = null, developerResult = e.result, error = null)
+        is FlowEvent.DeveloperModeFailed -> s.copy(developerDialog = null, developerResult = null, error = e.error)
         is FlowEvent.DisksLoaded -> s.copy(disks = e.disks)
         is FlowEvent.FormatDiskAsked -> s.copy(diskToFormat = e.disk.takeIf { it.isEmpty && !it.isSource })
         FlowEvent.FormatDiskCancelled -> s.copy(diskToFormat = null)
@@ -388,6 +409,7 @@ object InstallerFlow {
         val screen = findLoadedScreen(e.source)
         val error = InstallError.SOURCE_MISSING.takeIf { screen == Screen.FAILED }
         return s.copy(source = e.source, partitions = e.partitions, patches = e.patches, addons = e.addons, running = e.running, offer = null, isLoadersKept = e.isLoadersKept, loadersResult = null,
+            developerMode = e.developerMode, developerDialog = null, developerResult = null,
             screen = screen, error = error, googleApps = e.source.stickGoogleApps > 0)
     }
 

@@ -120,6 +120,9 @@ fun InstallerApp(viewModel: InstallerViewModel, isLive: Boolean, onReboot: () ->
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let { viewModel.readPackage(openerOf(resolver, it)) }
     }
+    val keyPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let { viewModel.setDeveloperKey(openerOf(resolver, it)) }
+    }
     val actions = Actions(
         close = onClose,
         openDisks = openDisksOf(context),
@@ -156,6 +159,14 @@ fun InstallerApp(viewModel: InstallerViewModel, isLive: Boolean, onReboot: () ->
         askRemovePatch = viewModel::askRemovePatch,
         cancelRemovePatch = viewModel::cancelRemovePatch,
         removePatch = viewModel::removePatch,
+        askDeveloperOn = viewModel::askDeveloperOn,
+        askDeveloperOff = viewModel::askDeveloperOff,
+        closeDeveloperDialog = viewModel::closeDeveloperDialog,
+        pickDeveloperKey = {
+            viewModel.closeDeveloperDialog()
+            keyPicker.launch(PACKAGE_TYPES)
+        },
+        turnOffDeveloperMode = viewModel::turnOffDeveloperMode,
         askRemoveAddon = viewModel::askRemoveAddon,
         cancelRemoveAddon = viewModel::cancelRemoveAddon,
         removeAddon = viewModel::removeAddon,

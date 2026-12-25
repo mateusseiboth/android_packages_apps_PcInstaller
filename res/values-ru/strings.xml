@@ -471,4 +471,22 @@
     <string name="tour_ready_note">Установщик может сохранить язык, клавиатуру, часовой пояс, тёмную тему и сети Wi-Fi из этого сеанса.</string>
     <string name="tour_ready_install">Установить сейчас</string>
     <string name="tour_ready_keep">Продолжить пробовать</string>
+    <!-- Developer mode: test patches signed with the person's own key (#582). -->
+    <string name="developer_section">Режим разработчика</string>
+    <string name="developer_off_hint">Устанавливайте тестовые патчи, подписанные вашим ключом.</string>
+    <string name="developer_turn_on">Включить</string>
+    <string name="developer_turn_off">Выключить</string>
+    <string name="developer_on_title">Включить режим разработчика?</string>
+    <string name="developer_on_warning">Патчи, подписанные вашим ключом, могут изменить систему и помешать ей запуститься. Включайте, только если вы сами собираете патчи. Затем выберите файл открытого ключа.</string>
+    <string name="developer_choose_key">Выбрать ключ</string>
+    <string name="developer_on_hint">Режим разработчика включён. Этот компьютер принимает патчи, подписанные вашим ключом.</string>
+    <string name="developer_fingerprint">Ключ: %1$s</string>
+    <string name="developer_off_title">Выключить режим разработчика?</string>
+    <string name="developer_off_warning">Ваш ключ и все подписанные им патчи будут удалены. Перезагрузите компьютер, чтобы завершить.</string>
+    <string name="developer_on_done">Режим разработчика включён.</string>
+    <string name="developer_off_done">Режим разработчика выключен.</string>
+    <string name="developer_off_restart">Режим разработчика выключен. Перезагрузите компьютер, чтобы удалить тестовые патчи.</string>
+    <string name="patch_developer">Тестовый патч, подписанный вашим ключом</string>
+    <string name="package_developer_note">Этот тестовый патч подписан вашим ключом, а не проектом.</string>
+    <string name="error_bad_key">Этот файл не является открытым ключом RSA. Выберите файл открытого ключа (PEM или DER), а не закрытый ключ.</string>
 </resources>

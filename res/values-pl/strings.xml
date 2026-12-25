@@ -459,4 +459,22 @@
     <string name="tour_ready_note">Instalator może zachować język, klawiaturę, strefę czasową, tryb ciemny i sieci Wi-Fi z tej sesji.</string>
     <string name="tour_ready_install">Zainstaluj teraz</string>
     <string name="tour_ready_keep">Testuj dalej</string>
+    <!-- Developer mode: test patches signed with the person's own key (#582). -->
+    <string name="developer_section">Tryb programisty</string>
+    <string name="developer_off_hint">Instaluj łatki testowe podpisane własnym kluczem.</string>
+    <string name="developer_turn_on">Włącz</string>
+    <string name="developer_turn_off">Wyłącz</string>
+    <string name="developer_on_title">Włączyć tryb programisty?</string>
+    <string name="developer_on_warning">Łatki podpisane Twoim kluczem mogą zmienić system i uniemożliwić jego uruchomienie. Włącz tylko wtedy, gdy tworzysz własne łatki. Następnie wybierz plik klucza publicznego.</string>
+    <string name="developer_choose_key">Wybierz klucz</string>
+    <string name="developer_on_hint">Tryb programisty jest włączony. Ten komputer przyjmuje łatki podpisane Twoim kluczem.</string>
+    <string name="developer_fingerprint">Klucz: %1$s</string>
+    <string name="developer_off_title">Wyłączyć tryb programisty?</string>
+    <string name="developer_off_warning">Twój klucz i wszystkie podpisane nim łatki zostaną usunięte. Uruchom ponownie, aby zakończyć.</string>
+    <string name="developer_on_done">Tryb programisty jest włączony.</string>
+    <string name="developer_off_done">Tryb programisty jest wyłączony.</string>
+    <string name="developer_off_restart">Tryb programisty jest wyłączony. Uruchom ponownie, aby usunąć łatki testowe.</string>
+    <string name="patch_developer">Łatka testowa podpisana Twoim kluczem</string>
+    <string name="package_developer_note">Ta łatka testowa jest podpisana Twoim kluczem, a nie przez projekt.</string>
+    <string name="error_bad_key">Ten plik nie jest kluczem publicznym RSA. Wybierz plik klucza publicznego (PEM lub DER), a nie klucz prywatny.</string>
 </resources>

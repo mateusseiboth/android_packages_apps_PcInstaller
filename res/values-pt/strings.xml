@@ -472,4 +472,22 @@
     <string name="tour_ready_note">O instalador pode manter idioma, teclado, fuso horário, modo escuro e redes Wi-Fi desta sessão.</string>
     <string name="tour_ready_install">Instalar agora</string>
     <string name="tour_ready_keep">Continuar testando</string>
+    <!-- Developer mode: test patches signed with the person's own key (#582). -->
+    <string name="developer_section">Modo de desenvolvedor</string>
+    <string name="developer_off_hint">Instale correções de teste assinadas com a sua própria chave.</string>
+    <string name="developer_turn_on">Ativar</string>
+    <string name="developer_turn_off">Desativar</string>
+    <string name="developer_on_title">Ativar o modo de desenvolvedor?</string>
+    <string name="developer_on_warning">Correções assinadas com a sua chave podem alterar o sistema e impedir que ele inicie. Ative só se você cria as suas próprias correções. Em seguida, escolha o arquivo da sua chave pública.</string>
+    <string name="developer_choose_key">Escolher chave</string>
+    <string name="developer_on_hint">O modo de desenvolvedor está ativado. Este computador aceita correções assinadas com a sua chave.</string>
+    <string name="developer_fingerprint">Chave: %1$s</string>
+    <string name="developer_off_title">Desativar o modo de desenvolvedor?</string>
+    <string name="developer_off_warning">A sua chave e todas as correções assinadas com ela serão removidas. Reinicie para concluir.</string>
+    <string name="developer_on_done">O modo de desenvolvedor está ativado.</string>
+    <string name="developer_off_done">O modo de desenvolvedor está desativado.</string>
+    <string name="developer_off_restart">O modo de desenvolvedor está desativado. Reinicie para remover as correções de teste.</string>
+    <string name="patch_developer">Correção de teste assinada com a sua chave</string>
+    <string name="package_developer_note">Esta correção de teste foi assinada com a sua chave, não pelo projeto.</string>
+    <string name="error_bad_key">Este arquivo não é uma chave pública RSA. Escolha o arquivo da chave pública (PEM ou DER), não a chave privada.</string>
 </resources>

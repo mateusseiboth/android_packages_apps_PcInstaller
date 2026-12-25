@@ -20,6 +20,10 @@ import org.lineageos.pcinstaller.core.Carry
 import org.lineageos.pcinstaller.core.CatalogEntry
 import org.lineageos.pcinstaller.core.DaemonResult
 import org.lineageos.pcinstaller.core.DataForm
+import org.lineageos.pcinstaller.core.DeveloperDialog
+import org.lineageos.pcinstaller.core.DeveloperKeys
+import org.lineageos.pcinstaller.core.DeveloperMode
+import org.lineageos.pcinstaller.core.DeveloperResult
 import org.lineageos.pcinstaller.core.DiskInfo
 import org.lineageos.pcinstaller.core.DiskPreparation
 import org.lineageos.pcinstaller.core.FreeGap
@@ -41,6 +45,11 @@ import org.lineageos.pcinstaller.core.SystemForm
 import org.lineageos.pcinstaller.core.Updates
 import org.lineageos.pcinstaller.core.fold
 import org.lineageos.pcinstaller.core.foldWithRoom
+
+/** A public key file is a few KiB at most; anything larger is not one. */
+private const val KEY_FILE_MAX = 16 * 1024
+
+private val DEVELOPER_OFF_RESULTS = mapOf(true to DeveloperResult.OFF_RESTART, false to DeveloperResult.OFF)
 
 /** Opens the update, patch or add-on file the person chose; each command gets a fresh descriptor at offset 0. */
 typealias PackageOpener = () -> ParcelFileDescriptor?
@@ -101,7 +110,7 @@ class InstallerViewModel(application: Application) : AndroidViewModel(applicatio
         }
 
     private fun load(client: InstallerClient): FlowEvent = client.info().fold(
-        { source -> client.partitions().fold({ FlowEvent.Loaded(source, it, findPatches(client, source), RunningSystem.read(), findAddons(client, source), findLoadersKept(client, source)) }, FlowEvent::LoadFailed) },
+        { source -> client.partitions().fold({ FlowEvent.Loaded(source, it, findPatches(client, source), RunningSystem.read(), findAddons(client, source), findLoadersKept(client, source), findDeveloperMode(client, source)) }, FlowEvent::LoadFailed) },
         FlowEvent::LoadFailed,
     )
 
@@ -112,6 +121,10 @@ class InstallerViewModel(application: Application) : AndroidViewModel(applicatio
     /** Only an installed system has add-ons; a daemon without ADDONS shows none. */
     private fun findAddons(client: InstallerClient, source: SourceInfo): List<Addon> =
         source.installed?.let { client.addons().fold({ it }, { emptyList() }) }.orEmpty()
+
+    /** Only an installed system has developer mode; a daemon without DEVELOPER_MODE hides the card. */
+    private fun findDeveloperMode(client: InstallerClient, source: SourceInfo): DeveloperMode? =
+        source.installed?.let { client.developerMode().fold({ it }, { null }) }
 
     /** Only an installed system keeps loaders; a daemon without LOADERS has none. */
     private fun findLoadersKept(client: InstallerClient, source: SourceInfo): Boolean =
@@ -278,6 +291,43 @@ class InstallerViewModel(application: Application) : AndroidViewModel(applicatio
         runDaemon(FlowEvent::InstallFailed) { client ->
             client.removePatch(patch.name).fold({ FlowEvent.Installed }, FlowEvent::InstallFailed)
         }
+    }
+
+    fun askDeveloperOn() = on(FlowEvent.DeveloperOnAsked)
+
+    fun askDeveloperOff() = on(FlowEvent.DeveloperOffAsked)
+
+    fun closeDeveloperDialog() = on(FlowEvent.DeveloperDialogClosed)
+
+    /** The person confirmed the warning and picked their public key: developer mode turns on with it. */
+    fun setDeveloperKey(open: PackageOpener) = runDaemon(FlowEvent::DeveloperModeFailed) { client ->
+        val der = readKeyFile(open) ?: return@runDaemon FlowEvent.DeveloperModeFailed(InstallError.BAD_KEY)
+        withPipe(der) { key ->
+            client.setDeveloperKey(key).fold({ FlowEvent.DeveloperModeChanged(it, DeveloperResult.ON) }, FlowEvent::DeveloperModeFailed)
+        }
+    }
+
+    /** Turns developer mode off: the key goes, and with it every test patch it signed. */
+    fun turnOffDeveloperMode() {
+        if (state.value.developerDialog != DeveloperDialog.TURN_OFF) return
+        runDaemon(FlowEvent::DeveloperModeFailed) { client ->
+            client.removeDeveloperKey().fold(
+                { isRestartNeeded -> FlowEvent.DeveloperModeChanged(DeveloperMode.OFF, DEVELOPER_OFF_RESULTS.getValue(isRestartNeeded)) },
+                FlowEvent::DeveloperModeFailed,
+            )
+        }
+    }
+
+    private fun readKeyFile(open: PackageOpener): ByteArray? = runCatching {
+        open()?.let { file -> ParcelFileDescriptor.AutoCloseInputStream(file).use { it.readNBytes(KEY_FILE_MAX + 1) } }
+    }.getOrNull()?.let(DeveloperKeys::toDer)
+
+    /** The key goes to pc-installd through a pipe: the DER is a few hundred bytes, far below the pipe's buffer. */
+    private fun withPipe(data: ByteArray, block: (FileDescriptor) -> FlowEvent): FlowEvent {
+        val (read, write) = runCatching { ParcelFileDescriptor.createPipe() }.getOrNull()
+            ?: return FlowEvent.DeveloperModeFailed(InstallError.IO)
+        runCatching { ParcelFileDescriptor.AutoCloseOutputStream(write).use { it.write(data) } }
+        return read.use { block(it.fileDescriptor) }
     }
 
     fun askRemoveAddon(addon: Addon) = on(FlowEvent.AddonRemoveAsked(addon))

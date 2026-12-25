@@ -474,4 +474,22 @@
     <string name="tour_ready_note">The installer can keep your language, keyboard, time zone, dark mode and Wi-Fi networks.</string>
     <string name="tour_ready_install">Install now</string>
     <string name="tour_ready_keep">Keep trying live</string>
+    <!-- Developer mode: test patches signed with the person's own key (#582). -->
+    <string name="developer_section">Developer mode</string>
+    <string name="developer_off_hint">Install test patches signed with your own key.</string>
+    <string name="developer_turn_on">Turn on</string>
+    <string name="developer_turn_off">Turn off</string>
+    <string name="developer_on_title">Turn on developer mode?</string>
+    <string name="developer_on_warning">Patches signed with your key can change the system and may stop it from starting. Only turn this on if you build your own patches. Next, choose your public key file.</string>
+    <string name="developer_choose_key">Choose key</string>
+    <string name="developer_on_hint">Developer mode is on. This computer accepts patches signed with your key.</string>
+    <string name="developer_fingerprint">Key: %1$s</string>
+    <string name="developer_off_title">Turn off developer mode?</string>
+    <string name="developer_off_warning">Your key and every patch signed with it are removed. Restart to finish.</string>
+    <string name="developer_on_done">Developer mode is on.</string>
+    <string name="developer_off_done">Developer mode is off.</string>
+    <string name="developer_off_restart">Developer mode is off. Restart to remove the test patches.</string>
+    <string name="patch_developer">Test patch signed with your key</string>
+    <string name="package_developer_note">This test patch is signed with your key, not by the project.</string>
+    <string name="error_bad_key">This file is not an RSA public key. Choose the public key file (PEM or DER), not the private key.</string>
 </resources>

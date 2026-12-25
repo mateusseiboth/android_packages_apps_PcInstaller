@@ -157,11 +157,14 @@ static int read_texts(const struct doc *d, struct manifest *m)
 	return 0;
 }
 
-/* patches/NAME.json adds these; a package's manifest has neither. */
+/* patches/NAME.json adds these; a package's manifest has none (open_package refuses one with "developer_signed"). */
 static void read_replaced(const struct doc *d, struct manifest *m)
 {
+	int developer = find_json_key(d->text, d->t, 0, "developer_signed");
 	read_json_bool(d->text, d->t, find_json_key(d->text, d->t, 0, "replaced_kernel"), &m->replaced_kernel);
 	read_json_bool(d->text, d->t, find_json_key(d->text, d->t, 0, "replaced_initrd"), &m->replaced_initrd);
+	read_json_bool(d->text, d->t, developer, &m->is_developer_signed);
+	m->has_developer_mark = developer >= 0;
 }
 
 static int check_type(const struct manifest *m, unsigned roles)

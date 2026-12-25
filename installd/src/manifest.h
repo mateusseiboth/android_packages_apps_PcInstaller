@@ -30,6 +30,8 @@ struct manifest {
 	struct manifest_file files[MANIFEST_MAX_FILES];
 	int count;
 	int replaced_kernel, replaced_initrd; /* patches/NAME.json only */
+	int is_developer_signed;              /* patches/NAME.json only: accepted with the developer mode's key */
+	int has_developer_mark;               /* the text has the "developer_signed" key at all */
 };
 
 /* 0, or -1 when the text is not a manifest this daemon can apply. */

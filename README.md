@@ -450,10 +450,13 @@ data lines, then `OK` or `ERR code=<error>`.
 | `UNINSTALL part= folder=` | `PROGRESS step=prepare/remove/boot/finish percent=` | removes the install and its menu entries |
 | `FIND_UPDATE` | `UPDATE source= version= build_utc= current_version= current_utc= newer=0/1 mok_enrolled= mok_queued=` | installed system: finds a live USB drive and makes it the source of the next `INSTALL` |
 | `ENROLL_KEY` | `MOK password=<8 digits>` | queues the source's key for MokManager (`source_missing` without it, `efi_failed` when the variables cannot be written) |
-| `PACKAGE_INFO` (+fd) | none: `OK type= version= name= description= flavor= build= current_build= current_flavor= kernel= initrd= system= overlay= size=` | installed system: reads an update or patch file; the app also refuses an update of another flavor and a patch whose `build` is not `current_build` |
+| `PACKAGE_INFO` (+fd) | none: `OK type= version= name= description= flavor= build= current_build= current_flavor= kernel= initrd= system= overlay= size= developer=` | installed system: reads an update or patch file; the app also refuses an update of another flavor and a patch whose `build` is not `current_build` |
 | `APPLY_PACKAGE locale=` (+fd [+fd]) | `PROGRESS step= percent=`, then `OK reboot=1 [loaders=]` | stages the update (next boot) or applies the patch; `loaders` only when the package carried the `bootloader` member; a second descriptor with an update is the add-on that goes in with it (below) |
-| `PATCHES` | `PATCH name= version= description= kernel= initrd=` | the applied patches, in name order |
+| `PATCHES` | `PATCH name= version= description= kernel= initrd= developer=` | the applied patches, in name order; `developer=1`: applied with the developer mode's key (see "Developer mode") |
 | `REMOVE_PATCH name=` | none: `OK reboot=1` | deletes the patch (it stops at the next boot) and puts back `kernel.old`/`initrd.old.img` when it replaced them and no other patch did; `bad_request` for an unknown name |
+| `DEVELOPER_MODE` | none: `OK enabled=0/1 fingerprint=` | installed system: whether patches signed with the person's own key are accepted, and the sha256 of that public key (empty when off) |
+| `SET_DEVELOPER_KEY` (+fd) | none: `OK fingerprint=` | turns developer mode on (or changes the key) with the public key behind the descriptor: DER SubjectPublicKeyInfo or certificate, RSA of 2048 to 8192 bits, at most 16 KiB (`bad_key` otherwise); the app turns PEM into DER first |
+| `REMOVE_DEVELOPER_KEY` | none: `OK reboot=0/1` | turns developer mode off: every patch applied with the key is removed (as `REMOVE_PATCH`), then the key; `reboot=1` when patches went |
 | `ADDONS` | `ADDON name= title= version= size= bundled=` | the add-ons laid over the system at boot (`addons/*.img`), in name order; `bundled=1`: the installer wrote it (no json next to it, or `google`/`none`), so it cannot be removed here |
 | `REMOVE_ADDON name=` | none: `OK reboot=1` | deletes the add-on (it stops at the next boot); `bad_request` for an unknown or bundled one |
 | `BOOT_MENU` | `MENU menus= timeout= hide_menu= remember= remember_ok= text_size= text_size_ok= theme= theme_ok= options=`, then `ENTRY key= kind=lineage/other/copy title= id= part= folder= found= running= hidden= default= in_menu= copy= base= name= params= cmdline=` | the startup menu: `menus` counts the menu directories (0: no menu of ours), each install of the menus and each one found on a disk (`found=0`: its folder is gone, `in_menu=0`: it has no entry), then the other systems and the copies, in the order the person chose; `default=1` on what `grub.cfg` starts; `name`: the title the person gave it, `params`: the kernel parameters they added, `cmdline`: the install's own parameters, `base`: the install a copy starts from; `hide_menu=1`: only Esc shows the menu, `remember=1`: the last system started is the next default, `remember_ok=0`: a menu directory sits on a file system GRUB cannot write (only ext4 and vfat/ESP can), so no `grubenv` is kept and no `save_env` is written there; the page says remembering is unavailable |
@@ -539,6 +542,43 @@ pc-installd); make it off the main thread. Any other method returns null.
 After a failure the page stays open with the message and "Install" tries again; the result is sent when the person
 leaves it.
 
+### Developer mode: test patches signed with your own key
+
+For contributors who build a fix and want to try it on their own hardware before sending it (#582). Off by default.
+The project's key keeps working exactly as before, with or without the mode.
+
+- **Turning it on**: System updates > Developer mode > Turn on. The app warns first, then asks for your **public** key
+  file (PEM or DER; a private key is refused and never stored). pc-installd keeps it as
+  `<install folder>/developer-key.der` (mode 0600 where the file system keeps modes; only pc-installd writes it). The
+  card shows the key's fingerprint.
+- **What it accepts**: `PACKAGE_INFO`/`APPLY_PACKAGE` verify `manifest.sig` with the project's certificate first, and
+  only when that fails with your key. A package accepted with your key must be a **patch** without the `bootloader`
+  member (an update or a loaders bundle signed with it is `bad_signature`), and its manifest may not carry the `developer_signed` key, which pc-installd writes itself into
+  `patches/NAME.json`. Everything else is checked as for an official patch (the `build` it was made for, sizes,
+  sha256 of every member). The patch screen and the patch list say "Test patch signed with your key".
+- **Turning it off**: Developer mode > Turn off removes every patch applied with your key, then the key. Restart to
+  get the system back as it was. Patches signed by the project stay.
+- **Kernel patches**: with Secure Boot on, a kernel must be signed with the key enrolled in MokManager, so a
+  contributor's kernel patch only starts with Secure Boot off. Overlay patches (apps, libraries, HALs) work either
+  way.
+
+Signing a patch with your own key, on the computer where you build (device tree, `iso/make_update.py`):
+
+```sh
+# Once: a key pair in a folder only you can read; the private key never leaves this computer.
+device/pc/pc_x86_64/iso/make_update.py keygen ~/.pc-dev-key
+# The patch, made for the build installed on the test computer (--base: that build's system image).
+device/pc/pc_x86_64/iso/make_update.py patch out/my-fix.tar --name my-fix --description "My fix" \
+    --base system.img --file system/vendor/bin/hw/android.hardware.health-service.pc \
+    --sign-key ~/.pc-dev-key/developer.key
+```
+
+Copy `~/.pc-dev-key/developer.pub.pem` to the test computer, turn developer mode on with it, then open
+`out/my-fix.tar` in System updates. The fingerprint on the card is the one `keygen` printed
+(`openssl pkey -pubin -in developer.pub.pem -outform DER | sha256sum`). Without `make_update.py`, any RSA key works:
+the signature is `openssl dgst -sha256 -sign developer.key -out manifest.sig manifest.json` over the exact bytes of
+`manifest.json` (format in `device/pc/pc_x86_64/docs/UPDATES.md`).
+
 ### Errors
 
 `bad_request`, `bad_folder`, `unknown_partition`, `source_missing`, `source_partition`, `no_esp`,
@@ -546,7 +586,7 @@ leaves it.
 `no_space`, `data_too_small`, `data_exists`, `no_data_to_keep`, `mount_failed` (ntfs, exfat and bitlocker: the Windows
 hint), `mount_failed_generic` (any other file system), `copy_failed`, `data_failed`,
 `esp_failed`, `efi_failed`, `boot_failed`, `menu_failed`, `no_loaders`, `io_error`, `not_installed`, `running_system`,
-`no_update_source`, `no_menu`, and for the package commands `bad_package`, `bad_signature`, `no_certificate`,
+`no_update_source`, `no_menu`, and for the package commands `bad_package`, `bad_signature`, `no_certificate`, `bad_key` (developer mode),
 `wrong_flavor`, `wrong_base`, `no_room`, `io`, and for add-ons `addon_included` and `addon_not_found` (`INSTALL addon=` without a
 descriptor and no such zip on the USB drive). The app adds `google_apps_offline` and `google_apps_missing` (the
 install's Google apps choice: the online list cannot be reached, or has no add-on for this build), `daemon_unreachable`, `file_unreadable` (the

@@ -79,6 +79,17 @@ class InstallerClient(private val transport: Transport) {
     /** Takes effect on the next start. */
     fun removePatch(name: String): DaemonResult<Unit> = request("REMOVE_PATCH", "name" to name) { }
 
+    /** Whether patches signed with the person's own key are accepted, and that key's fingerprint. */
+    fun developerMode(): DaemonResult<DeveloperMode> =
+        request("DEVELOPER_MODE") { lines -> lines.single("OK").let { DeveloperMode(it.flag("enabled"), it["fingerprint"].orEmpty()) } }
+
+    /** Turns developer mode on with the public key in key (DER); the reply's fingerprint names it. */
+    fun setDeveloperKey(key: FileDescriptor): DaemonResult<DeveloperMode> =
+        request("SET_DEVELOPER_KEY", files = listOf(key)) { lines -> DeveloperMode(true, lines.single("OK")["fingerprint"].orEmpty()) }
+
+    /** Turns developer mode off; true when test patches were removed and a restart is needed. */
+    fun removeDeveloperKey(): DaemonResult<Boolean> = request("REMOVE_DEVELOPER_KEY") { lines -> lines.single("OK").flag("reboot") }
+
     fun addons(): DaemonResult<List<Addon>> =
         request("ADDONS") { lines -> lines.filter { it.word == "ADDON" }.map { it.toAddon() } }
 
@@ -229,12 +240,12 @@ private fun Message.toPackageInfo() = PackageInfo(
     description = this["description"].orEmpty(), flavor = this["flavor"].orEmpty(), build = this["build"].orEmpty(),
     currentBuild = this["current_build"].orEmpty(), currentFlavor = this["current_flavor"].orEmpty(),
     hasKernel = flag("kernel"), hasInitrd = flag("initrd"), hasSystem = flag("system"), hasOverlay = flag("overlay"),
-    size = long("size"),
+    size = long("size"), isDeveloperSigned = flag("developer"),
 )
 
 private fun Message.toPatch() = Patch(
     this["name"].orEmpty(), this["version"].orEmpty(), this["description"].orEmpty(),
-    replacesKernel = flag("kernel"), replacesInitrd = flag("initrd"),
+    replacesKernel = flag("kernel"), replacesInitrd = flag("initrd"), isDeveloperSigned = flag("developer"),
 )
 
 private fun Message.toAddon() = Addon(

@@ -88,6 +88,9 @@ import org.lineageos.pcinstaller.core.BootEntry
 import org.lineageos.pcinstaller.core.BootMenu
 import org.lineageos.pcinstaller.core.CatalogEntry
 import org.lineageos.pcinstaller.core.DataForm
+import org.lineageos.pcinstaller.core.DeveloperDialog
+import org.lineageos.pcinstaller.core.DeveloperMode
+import org.lineageos.pcinstaller.core.DeveloperResult
 import org.lineageos.pcinstaller.core.DownloadPhase
 import org.lineageos.pcinstaller.core.FlowState
 import org.lineageos.pcinstaller.core.InstallError
@@ -128,12 +131,13 @@ fun UpdateHomeScreen(state: FlowState, busy: Boolean, actions: Actions) {
             },
         ) { state.offer?.let { OfferGrid(it, state, busy, actions) } }
 
-        CardGrid(HOME_CARD, listOf(
-            { FileCard(busy, actions) },
-            { PatchesCard(state, busy, actions) },
-            { AddonsCard(state, busy, actions) },
-            { UsbCard(busy, actions) },
-            { BootMenuCard(state, busy, actions) },
+        CardGrid(HOME_CARD, listOfNotNull(
+            composable { FileCard(busy, actions) },
+            composable { PatchesCard(state, busy, actions) },
+            composable { AddonsCard(state, busy, actions) },
+            composable { UsbCard(busy, actions) },
+            composable { BootMenuCard(state, busy, actions) },
+            state.developerMode?.let { mode -> composable { DeveloperCard(mode, state, busy, actions) } },
         ))
         state.patchToRemove?.let {
             ConfirmDialog(stringResource(R.string.patch_remove_title, it.name), stringResource(R.string.patch_remove_body),
@@ -167,6 +171,51 @@ private fun PatchesCard(state: FlowState, busy: Boolean, actions: Actions) {
             if (state.patches.isEmpty()) Hint(stringResource(R.string.patches_none))
             OutlinedButton(onClick = actions.pickPackage, enabled = !busy) { Text(stringResource(R.string.patch_apply)) }
         }
+    }
+}
+
+private val DEVELOPER_RESULTS = mapOf(
+    DeveloperResult.ON to R.string.developer_on_done,
+    DeveloperResult.OFF to R.string.developer_off_done,
+    DeveloperResult.OFF_RESTART to R.string.developer_off_restart,
+)
+
+/** Developer mode: test patches signed with the person's own key. Off by default; the person turns it on here. */
+@Composable
+private fun DeveloperCard(mode: DeveloperMode, state: FlowState, busy: Boolean, actions: Actions) {
+    ContentCard(title = stringResource(R.string.developer_section), icon = Icons.Rounded.Lock, accent = Accent.NEUTRAL) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (mode.isOn) DeveloperOn(mode, busy, actions) else DeveloperOff(busy, actions)
+            state.developerResult?.let { Note(stringResource(DEVELOPER_RESULTS.getValue(it))) }
+        }
+    }
+    DeveloperDialogs(state.developerDialog, actions)
+}
+
+@Composable
+private fun DeveloperOff(busy: Boolean, actions: Actions) {
+    Hint(stringResource(R.string.developer_off_hint))
+    OutlinedButton(onClick = actions.askDeveloperOn, enabled = !busy) { Text(stringResource(R.string.developer_turn_on)) }
+}
+
+@Composable
+private fun DeveloperOn(mode: DeveloperMode, busy: Boolean, actions: Actions) {
+    Note(stringResource(R.string.developer_on_hint), isError = true)
+    Text(stringResource(R.string.developer_fingerprint, mode.fingerprint), style = MaterialTheme.typography.bodySmall,
+        fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    OutlinedButton(onClick = actions.askDeveloperOff, enabled = !busy) { Text(stringResource(R.string.developer_turn_off)) }
+}
+
+@Composable
+private fun DeveloperDialogs(dialog: DeveloperDialog?, actions: Actions) {
+    when (dialog) {
+        DeveloperDialog.TURN_ON -> DangerDialog(Icons.Rounded.ErrorOutline, stringResource(R.string.developer_on_title),
+            stringResource(R.string.developer_on_warning), stringResource(R.string.developer_choose_key),
+            actions.pickDeveloperKey, actions.closeDeveloperDialog)
+        DeveloperDialog.TURN_OFF -> DangerDialog(Icons.Rounded.Lock, stringResource(R.string.developer_off_title),
+            stringResource(R.string.developer_off_warning), stringResource(R.string.developer_turn_off),
+            actions.turnOffDeveloperMode, actions.closeDeveloperDialog)
+        null -> Unit
     }
 }
 
@@ -297,6 +346,8 @@ private fun PatchTile(patch: Patch, busy: Boolean, actions: Actions) {
             if (patch.description.isNotEmpty()) Hint(patch.description)
             Text(stringResource(R.string.patch_version, patch.version), style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (patch.isDeveloperSigned) Text(stringResource(R.string.patch_developer), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error)
         }
         TextButton(
             onClick = { actions.askRemovePatch(patch) },
@@ -384,6 +435,7 @@ fun PackageScreen(state: FlowState, busy: Boolean, actions: Actions) {
     ) {
         if (rows.isNotEmpty()) RowsCard(rows)
         ErrorNote(blocked)
+        if (info.isDeveloperSigned) Note(stringResource(R.string.package_developer_note), isError = true)
         if (blocked == null) PACKAGE_NOTES[info.type]?.let { Note(stringResource(it)) }
         if (info.type == PackageType.UPDATE && blocked == null) WhatsNewButton(findNews(state, info.version))
     }
