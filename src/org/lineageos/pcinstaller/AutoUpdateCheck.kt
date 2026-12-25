@@ -8,6 +8,7 @@ import android.app.job.JobInfo
 import android.app.job.JobParameters
 import android.app.job.JobScheduler
 import android.app.job.JobService
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -19,8 +20,10 @@ import org.lineageos.pcinstaller.core.DaemonResult
 import org.lineageos.pcinstaller.core.Updates
 
 /**
- * Looks for a system update every 3 hours on an installed system and tells the person once per version. It reads the
- * same online list and the same rules as the System updates screen (OnlineUpdates.fetchCatalog, Updates.findOffer).
+ * Looks for a system update every 3 hours on an installed system and tells the person. The notice comes back at each
+ * check until the person installs the update or taps "Don't remind me again", which keeps it away until the next
+ * version (owner, 2026-12-25). It reads the same online list and the same rules as the System updates screen
+ * (OnlineUpdates.fetchCatalog, Updates.findOffer).
  */
 object AutoUpdateCheck {
     /** The id of the periodic job; scheduling it again with the same id replaces it. */
@@ -28,7 +31,8 @@ object AutoUpdateCheck {
     private const val CHANNEL = "system_updates"
     private const val NOTIFICATION_ID = 2
     private const val PREFS = "auto_update"
-    private const val KEY_NOTIFIED = "notified_build"
+    private const val KEY_DISMISSED = "dismissed_build"
+    private const val EXTRA_BUILD = "build"
     private val PERIOD_MS = TimeUnit.HOURS.toMillis(3)
 
     /** Called at each user's boot and when the app opens; never in the live session or for the headless system user. */
@@ -50,9 +54,10 @@ object AutoUpdateCheck {
 
     /** Blocks (network): call it off the main thread. True when the list was read. */
     fun check(context: Context): Boolean {
-        val catalog = (OnlineUpdates.fetchCatalog() as? DaemonResult.Ok)?.value ?: return false
-        val update = Updates.findOffer(catalog, RunningSystem.read(), emptyList()).update
-        if (update != null && update.build != readNotified(context)) postNotification(context, update)
+        val result = OnlineUpdates.fetchCatalog()
+        if (result !is DaemonResult.Ok) return false
+        val update = Updates.findOffer(result.value, RunningSystem.read(), emptyList()).update
+        if (update != null && update.build != readDismissed(context)) postNotification(context, update)
         return true
     }
 
@@ -73,14 +78,31 @@ object AutoUpdateCheck {
             .setStyle(Notification.BigTextStyle().bigText(text))
             .setContentIntent(open)
             .setAutoCancel(true)
+            .setOnlyAlertOnce(true)
+            .addAction(
+                Notification.Action.Builder(null, context.getString(R.string.auto_update_dismiss),
+                    buildDismissIntent(context, update.build)).build(),
+            )
             .build()
         manager.notify(NOTIFICATION_ID, notification)
-        saveNotified(context, update.build)
     }
 
-    private fun readNotified(context: Context): String = prefs(context).getString(KEY_NOTIFIED, "").orEmpty()
+    private fun buildDismissIntent(context: Context, build: String): PendingIntent =
+        PendingIntent.getBroadcast(
+            context, 0, Intent(context, OnDismiss::class.java).putExtra(EXTRA_BUILD, build),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
 
-    private fun saveNotified(context: Context, build: String) = prefs(context).edit().putString(KEY_NOTIFIED, build).apply()
+    private fun readDismissed(context: Context): String = prefs(context).getString(KEY_DISMISSED, "").orEmpty()
+
+    /** "Don't remind me again": this version stays quiet, the next one is announced. */
+    class OnDismiss : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            val build = intent.getStringExtra(EXTRA_BUILD) ?: return
+            prefs(context).edit().putString(KEY_DISMISSED, build).apply()
+            context.getSystemService(NotificationManager::class.java).cancel(NOTIFICATION_ID)
+        }
+    }
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 }

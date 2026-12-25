@@ -123,6 +123,10 @@
             android:name=".AutoUpdateJob"
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
+        <!-- The update notice's "Don't remind me again" (AutoUpdateCheck). -->
+        <receiver
+            android:name=".AutoUpdateCheck$OnDismiss"
+            android:exported="false" />
 
         <receiver
             android:name=".LauncherEntry$OnBoot"

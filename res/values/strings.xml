@@ -496,4 +496,5 @@
     <string name="auto_update_channel">System updates</string>
     <string name="auto_update_title">System update available</string>
     <string name="auto_update_body">LineageOS %1$s is ready to download.</string>
+    <string name="auto_update_dismiss">Don\'t remind me again</string>
 </resources>
