@@ -33,7 +33,8 @@ struct apply_job {
 	int is_previous;                /* the running system is the previous one (pc.previous=1) */
 	const char *current_flavor;
 	/* update only, may be NULL: the google-apps add-on made for the update's build, written with it in the same apply
-	 * (the Google apps edition moves to the microG update plus that add-on). Its fd stays the caller's. */
+	 * (the Google apps edition moves to the microG update plus that add-on; the microG edition with google-apps keeps
+	 * an add-on that matches its system, #735). Its fd stays the caller's. */
 	const struct addon_zip *addon;
 	struct room_report *room;       /* may be NULL; written when run_apply fails with no_room */
 	char *loaders;                  /* may be NULL (16 bytes): how the ESP's loaders went, find_refresh_name(); empty

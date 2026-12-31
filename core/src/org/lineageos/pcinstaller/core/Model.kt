@@ -348,6 +348,8 @@ enum class InstallError(val code: String) {
     /** An add-on whose addon.json "requires" names one that is not installed: gemini without google-apps. */
     ADDON_REQUIRES("addon_requires"),
     WRONG_BASE("wrong_base"),
+    /** A build-bound add-on (google-apps) made for another build than the running system's (BUILD_BOUND_ADDONS). */
+    ADDON_OTHER_BUILD("addon_other_build"),
     NO_ROOM("no_room"),
     IO("io"),
     DAEMON_UNREACHABLE("daemon_unreachable"),

@@ -566,8 +566,18 @@ names more, is `bad_package`). The `gemini` add-on (Gemini and Magic Pointer, de
 keeps `requires`, `ADDONS` reports it (`requires=`), and `REMOVE_ADDON` of `google-apps` removes every add-on that
 requires it in the same call (the app's dialog names them, `Updates.findDependents`). System updates offers an add-on
 whose `updates.json` entry has `"requires"` only once those add-ons are installed (`Updates.findAddonOffers`).
+**Add-ons made for one build.** `google-apps` is made and published with every release, for that release's system
+(`addon.json` `build`, the `ro.system.build.date.utc` it was made for; `BUILD_BOUND_ADDONS` in `Updates.kt`, `BUILD_BOUND`
+in `addon.c`). `APPLY_PACKAGE` refuses it over a running system of another build with `addon_other_build`, the first
+start setup (`AddonSetup.findAddon`) refuses it before the download, and System updates offers it only when made for the
+running build (`CatalogAddon.isFor`). The first start setup of a 20261228-1403 install once took the add-on of
+20261230-1648, and zygote died at every start (#687). An update of the microG edition with `google-apps` installed
+brings the `google-apps` add-on of its own build in the same apply, like the Google apps edition's (`Updates.findRoute`
+`kept`): without it the add-on of the build before stayed over the new system (#735). The update is offered once the
+list has that add-on. pc-init also leaves out, at boot, an installed add-on made for another build that replaces files
+of the system (device README, `is_foreign_layer`). `gemini`, `chrome` and `webview` only add files and go over any build.
 
-**An update with its add-on (the Google apps edition moving to microG).** `APPLY_PACKAGE` of an update takes a second
+**An update with its add-on (the Google apps edition moving to microG, or the microG edition keeping google-apps).** `APPLY_PACKAGE` of an update takes a second
 descriptor on the same write: the add-on zip that goes in with it (`job.addon`, `apply.h`). Only the `google-apps`
 add-on with a microG update (`bad_request` otherwise), and only the one made for the update's build: its `addon.json`
 `build` must equal the manifest's `build` (`wrong_base`; `make_addon.py --build`). The microG update is then accepted on a
@@ -719,7 +729,8 @@ the signature is `openssl dgst -sha256 -sign developer.key -out manifest.sig man
 hint), `mount_failed_generic` (any other file system), `copy_failed`, `data_failed`,
 `esp_failed`, `esp_full` (the ESP has no room for the loaders), `efi_failed`, `boot_failed`, `menu_failed`, `no_loaders`, `io_error`, `not_installed`, `running_system`, `previous_running`,
 `no_update_source`, `no_menu`, and for the package commands `bad_package`, `bad_signature`, `no_certificate`, `bad_key` (developer mode),
-`wrong_flavor`, `wrong_base`, `no_room`, `io`, and for add-ons `addon_included`, `addon_requires` and `addon_not_found` (`INSTALL addon=` without a
+`wrong_flavor`, `wrong_base`, `no_room`, `io`, and for add-ons `addon_included`, `addon_requires`, `addon_other_build`
+(a build-bound add-on made for another build) and `addon_not_found` (`INSTALL addon=` without a
 descriptor and no such zip on the USB drive). The app adds `google_apps_offline` and `google_apps_missing` (the
 install's Google apps choice: the online list cannot be reached, or has no add-on for this build), `daemon_unreachable`, `file_unreadable` (the
 picked file cannot be opened), `network` and `catalog_unreadable` (the online list), `download_failed` and

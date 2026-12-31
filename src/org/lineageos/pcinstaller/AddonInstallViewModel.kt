@@ -35,12 +35,15 @@ class AddonInstallViewModel(application: Application) : AndroidViewModel(applica
 
     private fun launch(block: () -> Unit) = viewModelScope.launch(Dispatchers.IO) { block() }
 
-    /** Reads the online list for the add-on called name; an edition it is not for is refused before any download. */
+    /**
+     * Reads the online list for the add-on called name; an edition it is not for, or a build-bound one made for another
+     * build, is refused before any download.
+     */
     fun load(name: String) {
         if (_state.value.addon != null) return
         launch {
-            val flavor = RunningSystem.read().flavor
-            OnlineUpdates.fetchCatalog().fold({ catalog -> AddonSetup.findAddon(catalog, name, flavor) }, { DaemonResult.Failed(it) })
+            val running = RunningSystem.read()
+            OnlineUpdates.fetchCatalog().fold({ catalog -> AddonSetup.findAddon(catalog, name, running.flavor, running.build) }, { DaemonResult.Failed(it) })
                 .fold({ addon -> _state.update { it.copy(stage = AddonSetupStage.READY, addon = addon, error = null) } }, ::fail)
         }
     }

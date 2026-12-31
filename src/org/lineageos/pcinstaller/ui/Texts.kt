@@ -69,6 +69,7 @@ object Texts {
         InstallError.ADDON_INCLUDED to R.string.error_addon_included,
         InstallError.ADDON_REQUIRES to R.string.error_addon_requires,
         InstallError.WRONG_BASE to R.string.error_wrong_base,
+        InstallError.ADDON_OTHER_BUILD to R.string.error_addon_other_build,
         InstallError.NO_ROOM to R.string.error_no_room,
         InstallError.PREVIOUS_RUNNING to R.string.error_previous_running,
         InstallError.IO to R.string.error_io_error,
