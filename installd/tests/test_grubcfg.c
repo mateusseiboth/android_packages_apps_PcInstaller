@@ -13,11 +13,20 @@ static void cmdline_boots_android_from_the_folder(void)
 {
 	char out[1024];
 	build_kernel_cmdline(out, sizeof out, "lineage", "quiet");
-	CHECK_STR(out, "androidboot.hardware=pc androidboot.selinux=permissive firmware_class.path=/vendor/firmware "
+	CHECK_STR(out, "androidboot.hardware=pc firmware_class.path=/vendor/firmware "
 		       "console=tty0 loglevel=4 printk.devkmsg=on pc.src=lineage quiet");
 	build_kernel_cmdline(out, sizeof out, "os/lineage", "");
-	CHECK_STR(out, "androidboot.hardware=pc androidboot.selinux=permissive firmware_class.path=/vendor/firmware "
+	CHECK_STR(out, "androidboot.hardware=pc firmware_class.path=/vendor/firmware "
 		       "console=tty0 loglevel=4 printk.devkmsg=on pc.src=os/lineage");
+}
+
+/* SELinux enforces on every entry of an install, safe graphics included: none passes androidboot.selinux. */
+static void every_install_entry_enforces_selinux(void)
+{
+	char e[4096];
+	struct entry_params p = { "lineage", "0123abcd", "Dados", 0 };
+	CHECK(!build_install_entry(e, sizeof e, &p));
+	CHECK(!strstr(e, "androidboot.selinux"));
 }
 
 static void the_id_file_name_is_shared(void)
@@ -108,6 +117,7 @@ static void a_small_buffer_fails_instead_of_truncating(void)
 int main(void)
 {
 	RUN(cmdline_boots_android_from_the_folder);
+	RUN(every_install_entry_enforces_selinux);
 	RUN(the_id_file_name_is_shared);
 	RUN(an_install_entry_finds_its_own_folder);
 	RUN(offers_the_previous_system_after_an_update);

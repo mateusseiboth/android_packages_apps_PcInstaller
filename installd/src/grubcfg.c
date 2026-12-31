@@ -6,11 +6,13 @@
 
 #include "layout.h"
 
-/* androidboot.selinux=permissive until the vendor policy is complete. printk.devkmsg=on: init and
- * apexd log to the kernel before logd runs, and the rate limit dropped the lines that said why a boot
- * stopped. */
-#define BASE_CMDLINE                                                                                \
-	"androidboot.hardware=pc androidboot.selinux=permissive firmware_class.path=/vendor/firmware " \
+/* No androidboot.selinux: Android's init enforces the SELinux policy (device/pc/pc_x86_64 sepolicy/). An
+ * installed system gets this from the first completed start after the update that brought it: the update is
+ * written by the previous system's pc-installd, and --boot-done writes the entry again with this one
+ * (server.c refresh_running_entry). printk.devkmsg=on: init and apexd log to the kernel before logd runs,
+ * and the rate limit dropped the lines that said why a boot stopped. */
+#define BASE_CMDLINE                                                     \
+	"androidboot.hardware=pc firmware_class.path=/vendor/firmware " \
 	"console=tty0 loglevel=4 printk.devkmsg=on"
 
 void build_kernel_cmdline(char *out, size_t cap, const char *folder, const char *extra)

@@ -380,8 +380,12 @@ rewritten. The flavor comes from the running system's files: `priv-app/Phonesky`
 `com.android.vending`).
 
 The kernel command line is the live ISO's `kernel_cmdline()` (`build_iso.py`) plus `pc.id=<id>`:
-`androidboot.hardware=pc androidboot.selinux=permissive firmware_class.path=/vendor/firmware console=tty0
-loglevel=4 pc.src=<folder> pc.id=<id> quiet`.
+`androidboot.hardware=pc firmware_class.path=/vendor/firmware console=tty0 loglevel=4 printk.devkmsg=on
+pc.src=<folder> pc.id=<id> quiet`. There is no `androidboot.selinux`: SELinux enforces. An install made before
+gets the new line at the first completed start after its update: the previous system's pc-installd writes the
+update's entry, and the start check (`--boot-done`) writes it again with the new build's line. Someone who needs
+SELinux permissive to start (to collect the denials) adds `androidboot.selinux=permissive` by hand (`e` on the
+entry, or Startup menu > Kernel options); the live ISO has a debug entry for it.
 
 ## How pc-installd finds the systems
 
