@@ -105,6 +105,9 @@ static const struct {
 	 * person's kernel options, as the main entry has them. */
 	{ "LineageOS (%s), without KernelSU", " --id lineage-%s" KSU_KEY_SUFFIX, "pc.ksu=0 quiet", is_always, find_kernel,
 	  find_initrd },
+	/* What root wrote to the system is kept per build in the install folder (pc-init, system-rw/, #765). This entry
+	 * starts without it (pc.rw=0, the system read only), the way back when such a change stops the start. */
+	{ "LineageOS (%s), without system changes", "", "pc.rw=0 quiet", is_always, find_kernel, find_initrd },
 	/* adb on TCP 5555 from boot, as the live ISO's debug entry: with it an app on the PC itself reaches
 	 * a root shell (adb connect 127.0.0.1:5555, adb root), without Wi-Fi or a second computer. */
 	{ "LineageOS (%s), debug: adb over network", "", "androidboot.pc.adb=1", is_always, find_kernel, find_initrd },

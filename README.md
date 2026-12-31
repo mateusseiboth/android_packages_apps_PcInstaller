@@ -173,8 +173,8 @@ the device tree only adds both to `PRODUCT_PACKAGES`.
     "Kernel options" (`options=` in `boot-menu.conf`, up to 255 characters, the same characters as an entry's
     parameters) is the supported place for the person's own kernel options (`i915.enable_psr=0
     i915.enable_dc=0`): every rebuild appends them to the kernel line of each install's own entry, of its
-    previous system and of its entry without KernelSU (and of the copies), before the entry's own `params=`; safe graphics
-    and debug start as they are. A PC that needs `nouveau.modeset=0` (there is no NVIDIA entry any more) puts it here. Kernel arguments need nothing from GRUB, so they work with any GRUB on the ESP. Options typed
+    previous system and of its entry without KernelSU (and of the copies), before the entry's own `params=`; safe graphics,
+    without system changes and debug start as they are. A PC that needs `nouveau.modeset=0` (there is no NVIDIA entry any more) puts it here. Kernel arguments need nothing from GRUB, so they work with any GRUB on the ESP. Options typed
     into `grub.cfg` by hand are not imported (an older grub.cfg made that bring pc.previous=1 into the normal
     entry): they are lost on the next rebuild, so type them in the startup menu page.
 
@@ -286,7 +286,8 @@ Every menu directory (EFI/LineageOS, pc-grub)
                                  , the previous system (pc.previous=1, with kernel.old/initrd.old.img when kept;
                                  --id lineage-<id>-previous, for the start check), without KernelSU (pc.ksu=0:
                                  pc-init loads KernelSU's module on every other start; --id lineage-<id>-noksu, so
-                                 the kernel options reach it)
+                                 the kernel options reach it), without system changes (pc.rw=0: pc-init leaves out
+                                 what root wrote to the system, system-rw/ in the install folder)
                                  and adb over the network (androidboot.pc.adb=1: a root shell from the PC itself
                                  through adb connect 127.0.0.1:5555)
     grub.cfg                     rebuilt from all entries + the other systems found + (UEFI) firmware settings
