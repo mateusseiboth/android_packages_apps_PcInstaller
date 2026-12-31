@@ -10,6 +10,11 @@ type pc_installd_socket, file_type, coredomain_socket, mlstrustedobject;
 type pc_installd_mnt_file, file_type;
 init_daemon_domain(pc_installd)
 typeattribute pc_installd pc_system_installer;
+# Plain sysfs (the disks' attributes) is the system/sepolicy exception pc_hardware_sysfs_reader, reading only.
+typeattribute pc_installd pc_hardware_sysfs_reader;
+# The ESP's mount point for fwupd is /mnt/vendor/pc-esp: AOSP's attribute for a platform domain that writes /mnt/vendor
+# (domain.te), as system_executes_vendor_violators is for running vendor programs.
+typeattribute pc_installd system_writes_mnt_vendor_violators;
 
 # Its socket (made by init), the client's credentials, and the update package and add-on the app passes as fds.
 allow pc_installd pc_installd_socket:sock_file rw_file_perms;
