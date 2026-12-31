@@ -1,14 +1,71 @@
-# pc-installd: lists disks, mounts partitions, copies the system, writes the ESP and EFI variables.
-# The domain is permissive (the whole device is permissive for now), so it needs no allow rules yet.
+# pc-installd: installs and updates LineageOS for PCs in a folder of a partition. It lists the disks, mounts the live
+# source, the install partition, the ESP and system.img (loop), copies the system (an image, or in folder form every
+# file with its labels), makes data.img (mke2fs), writes GRUB's files, the BIOS boot code and the EFI boot entries and
+# MOK requests, and mounts the ESP for fwupd. Enforcing; mounting labeledfs, dac_override, setfcap and writing and
+# labeling system/vendor files in an install folder are its system/sepolicy exception (pc_system_installer).
 type pc_installd, domain, coredomain;
 type pc_installd_exec, system_file_type, exec_type, file_type;
 type pc_installd_socket, file_type, coredomain_socket, mlstrustedobject;
+# Its mount points (/mnt/pc-installd/*, pc-installd.rc).
+type pc_installd_mnt_file, file_type;
 init_daemon_domain(pc_installd)
-permissive pc_installd;
+typeattribute pc_installd pc_system_installer;
 
-# TODO enforcing. The service needs, and AOSP's neverallows forbid to a coredomain:
-#   mounting labeledfs/vfat/exfat file systems and efivarfs (domain.te: mount), raw open/read/write on
-#   block_device (domain.te), mknod, dac_override/dac_read_search, unlabeled sysfs (coredomain.te), and
-#   relabelto on every file type when extracting the system (security.selinux of each file).
-# An enforcing build needs a vendor-side helper domain, labeled block devices and sysfs nodes, or an
-# exception in our own policy; e2fs_exec (mke2fs) for data.img and loop devices are allowed as is.
+# Its socket (made by init), the client's credentials, and the update package and add-on the app passes as fds.
+allow pc_installd pc_installd_socket:sock_file rw_file_perms;
+allow pc_installd self:unix_stream_socket { create_stream_socket_perms accept listen };
+allow pc_installd system_app:fd use;
+allow pc_installd { system_app_data_file app_data_file privapp_data_file media_rw_data_file fuse }:file { getattr read map lock };
+
+# The disks: listed in sysfs, read (signatures, partition tables, the BIOS gap) and written (GRUB's core.img and boot
+# sector on BIOS installs); loop devices for system.img and data.img.
+r_dir_file(pc_installd, sysfs)
+r_dir_file(pc_installd, sysfs_devices_block)
+r_dir_file(pc_installd, sysfs_loop)
+allow pc_installd pc_disk_block_device:blk_file { rw_file_perms ioctl lock };
+allow pc_installd loop_control_device:chr_file rw_file_perms;
+allow pc_installd loop_device:blk_file { rw_file_perms ioctl };
+# Block devices' ioctls are limited to the ones listed (domain.te allowxperm): its own (src/sysops_linux.c) and those of
+# mke2fs and tune2fs, which it runs.
+define(`pc_installd_blk_ioctls', `{
+  BLKGETSIZE BLKGETSIZE64 BLKSSZGET BLKPBSZGET BLKBSZGET BLKIOMIN BLKIOOPT BLKALIGNOFF BLKROGET BLKFLSBUF
+  BLKDISCARD BLKDISCARDZEROES BLKZEROOUT HDIO_GETGEO
+}')
+allowxperm pc_installd pc_disk_block_device:blk_file ioctl pc_installd_blk_ioctls;
+allowxperm pc_installd loop_device:blk_file ioctl { pc_installd_blk_ioctls LOOP_CONFIGURE LOOP_GET_STATUS64 LOOP_CLR_FD };
+allow pc_installd proc_cmdline:file r_file_perms;
+
+# The mounts. vfat, exfat, ntfs3 and iso9660 get context=pc_install_file; ext4, f2fs, btrfs, xfs and erofs keep their
+# labels and show files without one as pc_install_file (defcontext=, src/sysops_linux.c). Mount points: its own
+# folders and the ESP's for fwupd (/mnt/vendor/pc-esp).
+allow pc_installd { pc_installd_mnt_file mnt_vendor_file }:dir { create_dir_perms mounton };
+allow pc_installd { vfat exfat labeledfs unlabeled }:filesystem { mount unmount remount relabelfrom };
+allow pc_installd pc_install_file:filesystem { mount unmount remount relabelto };
+allow pc_install_file pc_install_file:filesystem associate;
+allow pc_installd self:capability { sys_admin chown fowner fsetid dac_override dac_read_search setfcap };
+
+# The install folder and the ESP: everything it writes there (pc_install_file), and in folder form the system's own
+# files, read from system.img and written with their labels (security.selinux and security.capability).
+allow pc_installd pc_install_file:dir { create_dir_perms relabelfrom ioctl };
+# EXT4_IOC_CHECKPOINT on the install partition after syncfs (src/util.c; _IOW('f', 43, __u32), no name in
+# ioctl_defines).
+allowxperm pc_installd pc_install_file:dir ioctl 0x4004662b;
+allow pc_installd pc_install_file:{ file lnk_file fifo_file } { create_file_perms relabelfrom };
+allow pc_installd { system_file_type vendor_file_type exec_type }:dir { create_dir_perms relabelto };
+allow pc_installd { system_file_type vendor_file_type exec_type }:{ file lnk_file } { create_file_perms relabelto };
+
+# mke2fs (data.img, metadata.img) and tune2fs (an install partition's ext4 features).
+allow pc_installd { e2fs_exec fsck_exec }:file rx_file_perms;
+
+# The running system: build.prop and the editions' apps (/system), the live session's Wi-Fi networks carried into the
+# installed system, and the package cache the update invalidates.
+allow pc_installd apex_wifi_data_file:dir r_dir_perms;
+allow pc_installd apex_wifi_data_file:file r_file_perms;
+allow pc_installd system_data_file:dir rw_dir_perms;
+allow pc_installd system_data_file:file { getattr unlink };
+
+# EFI boot entries, BootOrder, MokNew and MokAuth (efivarfs, mounted by pc-init); the kernel makes the variables
+# immutable, so the flag is cleared first.
+allow pc_installd pc_efivarfs:dir rw_dir_perms;
+allow pc_installd pc_efivarfs:file create_file_perms;
+allowxperm pc_installd pc_efivarfs:file ioctl { FS_IOC_GETFLAGS FS_IOC_SETFLAGS };

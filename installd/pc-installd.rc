@@ -1,3 +1,7 @@
+# Its mount points, labeled (sepolicy/private/file_contexts) before it makes its folders in there.
+on post-fs
+    mkdir /mnt/pc-installd 0700 root root
+
 # pc-installd: started by PcInstaller (ctl.start) in the live session; runs until stopped.
 service pc_installd /system_ext/bin/pc-installd
     user root

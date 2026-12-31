@@ -772,9 +772,11 @@ time. In Soong: `PcInstallerCoreTests` (`java_test_host`, `atest`-able).
 
 ## Limits
 
-- **SELinux.** `pc_installd` is a permissive domain without allow rules: AOSP's neverallows forbid a
-  coredomain from mounting file systems, writing raw block devices and relabeling every file type, all of
-  which the installer must do. An enforcing build needs a vendor-side helper domain.
+- **SELinux.** `pc_installd` is enforcing (`installd/sepolicy/private/pc_installd.te`). The disks are
+  `pc_disk_block_device` (device tree), the EFI variables `pc_efivarfs` (pc-init mounts efivarfs), and what it mounts
+  is labeled (`context=` or `defcontext=pc_install_file`, `src/sysops_linux.c`). Mounting labeledfs, dac_override,
+  setfcap and writing and relabeling system and vendor files in an install folder are AOSP neverallows for a core
+  domain: the domain carries the `pc_system_installer` attribute of our system/sepolicy fork, which excepts it.
 - **LVM and RAID.** Android has no LVM or md tools to assemble the volumes, so their members are listed with
   the reason instead of being offered.
 

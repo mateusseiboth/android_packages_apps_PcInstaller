@@ -3,6 +3,7 @@
 #include <fcntl.h>
 #include <linux/loop.h>
 #include <stdio.h>
+#include <string.h>
 #include <sys/ioctl.h>
 #include <sys/mount.h>
 #include <sys/random.h>
@@ -17,11 +18,34 @@
 
 #define MOUNT_FLAGS (MS_NOATIME | MS_NODEV | MS_NOSUID)
 
+/* SELinux labels for what pc-installd mounts (device/pc/pc_x86_64 PcInstaller sepolicy, pc_installd.te). A file
+ * system without labels of its own (vfat, exfat, ntfs3, iso9660) gets pc_install_file for every file (context=). One
+ * that keeps labels (ext4, f2fs, btrfs, xfs, erofs) keeps them, and a file with none (a partition made by another
+ * system) reads as pc_install_file (defcontext=): an install in folder form still gives each copied file the label it
+ * has in the system image. Without SELinux (the host tests) the mount is tried again without the option. */
+#define INSTALL_FILE_LABEL "u:object_r:pc_install_file:s0"
+
+static const char *find_label_option(const char *fs)
+{
+	static const char *const LABELED[] = { "ext4", "f2fs", "btrfs", "xfs", "erofs" };
+	for (size_t i = 0; fs && i < sizeof LABELED / sizeof *LABELED; i++)
+		if (!strcmp(fs, LABELED[i]))
+			return "defcontext=" INSTALL_FILE_LABEL;
+	return "context=" INSTALL_FILE_LABEL;
+}
+
+static int mount_labeled(const char *dev, const char *dir, const char *fs, unsigned long flags)
+{
+	if (!mount(dev, dir, fs, flags, find_label_option(fs)))
+		return 0;
+	return errno == EINVAL ? mount(dev, dir, fs, flags, NULL) : -1;
+}
+
 /* The kernel will not change a mounted file system between read-only and read-write with a second mount (EBUSY, "would
  * change RO state"): a partition someone holds read-only is mounted read-only here too, then made writable (#630). */
 static int mount_held_read_only(const char *dev, const char *dir, const char *fs)
 {
-	if (mount(dev, dir, fs, MOUNT_FLAGS | MS_RDONLY, NULL))
+	if (mount_labeled(dev, dir, fs, MOUNT_FLAGS | MS_RDONLY))
 		return -1;
 	if (!mount(NULL, dir, NULL, MS_REMOUNT | MOUNT_FLAGS, NULL))
 		return 0;
@@ -34,7 +58,7 @@ static int mount_held_read_only(const char *dev, const char *dir, const char *fs
 static int linux_mount(const struct sys_env *env, const char *dev, const char *dir, const char *fs, int read_only)
 {
 	(void)env;
-	if (!mount(dev, dir, fs, MOUNT_FLAGS | (read_only ? MS_RDONLY : 0), NULL))
+	if (!mount_labeled(dev, dir, fs, MOUNT_FLAGS | (read_only ? MS_RDONLY : 0)))
 		return 0;
 	return errno == EBUSY && !read_only ? mount_held_read_only(dev, dir, fs) : -1;
 }
