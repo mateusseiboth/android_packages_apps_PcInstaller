@@ -350,6 +350,8 @@ enum class InstallError(val code: String) {
     WRONG_BASE("wrong_base"),
     /** A build-bound add-on (google-apps) made for another build than the running system's (BUILD_BOUND_ADDONS). */
     ADDON_OTHER_BUILD("addon_other_build"),
+    /** A build-bound add-on while a system update waits for the restart: the next start runs the update's build. */
+    UPDATE_PENDING("update_pending"),
     NO_ROOM("no_room"),
     IO("io"),
     DAEMON_UNREACHABLE("daemon_unreachable"),

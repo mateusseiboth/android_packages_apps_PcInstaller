@@ -138,6 +138,7 @@
     <string name="error_addon_requires">Ten dodatek wymaga dodatku aplikacji Google. Najpierw dodaj tamten.</string>
     <string name="error_wrong_base">Ta łatka dotyczy innej wersji systemu.</string>
     <string name="error_addon_other_build">Ten dodatek jest dla innej wersji systemu. Zaktualizuj system w Aktualizacje systemu, a potem dodaj go ponownie.</string>
+    <string name="error_update_pending">Aktualizacja systemu czeka na ponowne uruchomienie. Uruchom ponownie komputer, a potem zainstaluj ten dodatek.</string>
     <string name="error_no_room">Brak wystarczającej ilości wolnego miejsca. Zwolnij trochę miejsca na komputerze i spróbuj ponownie.</string>
     <string name="error_no_room_disk">Dysk %1$s jest pełny. Aktualizacja wymaga %2$s więcej wolnego miejsca.</string>
     <string name="error_no_room_previous">Usunięcie poprzedniego systemu zwolni %1$s, co wystarczy do instalacji.</string>

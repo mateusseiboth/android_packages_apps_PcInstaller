@@ -15,6 +15,7 @@
 #include <unistd.h>
 
 #include "json.h"
+#include "layout.h"
 #include "manifest.h"
 #include "plan.h"
 #include "treecopy.h"
@@ -231,15 +232,15 @@ int is_addon_for_build(const struct addon_zip *z, const char *build)
 }
 
 /* The add-ons made for one system build (PcInstaller core BUILD_BOUND_ADDONS): the google-apps add-on of 20261230-1648
- * laid over a 20261228-1403 install stopped zygote at every start (#687). */
+ * laid over a 20261228-1403 install stopped zygote at every start (#687, #790). */
 static const char *const BUILD_BOUND[] = { GOOGLE_APPS_ADDON };
 
-int is_addon_allowed_on(const struct addon_zip *z, const char *build)
+static int is_build_bound(const struct addon_zip *z)
 {
 	for (size_t i = 0; i < sizeof BUILD_BOUND / sizeof *BUILD_BOUND; i++)
 		if (!strcmp(z->name, BUILD_BOUND[i]))
-			return is_addon_for_build(z, build);
-	return 1;
+			return 1;
+	return 0;
 }
 
 /* ---- add-on zips in a folder (the live USB drive's lineage-pc-addons/) ------------------ */
@@ -617,12 +618,54 @@ static const char *add_to_folder(const struct addon_run *r, const struct addon_z
 	return error;
 }
 
+/* ---- the build the next start runs ---------------------------------------------------- */
+
+/* A build-bound add-on goes in only when the next start runs the build it was made for: the running one, with no
+ * update waiting for the restart and not from the previous system (the next start is the current one). The person
+ * updates the system first; the update brings the add-on of its own build, and System updates offers it after the
+ * restart. An add-on or a system whose build is unknown is not held back (is_addon_for_build). */
+static int is_previous_running(const struct addon_run *r, const struct addon_zip *z)
+{
+	(void)z;
+	return r->job->is_previous;
+}
+
+static int is_update_waiting(const struct addon_run *r, const struct addon_zip *z)
+{
+	(void)z;
+	return is_update_staged(r->folder);
+}
+
+static int is_other_build(const struct addon_run *r, const struct addon_zip *z)
+{
+	return !is_addon_for_build(z, r->job->current_build);
+}
+
+static const struct {
+	int (*is_held)(const struct addon_run *r, const struct addon_zip *z);
+	const char *error;
+} NEXT_BUILD_RULES[] = {
+	{ is_previous_running, "previous_running" },
+	{ is_update_waiting, "update_pending" },
+	{ is_other_build, "addon_other_build" },
+};
+
+static const char *check_next_build(const struct addon_run *r, const struct addon_zip *z)
+{
+	for (size_t i = 0; is_build_bound(z) && i < sizeof NEXT_BUILD_RULES / sizeof *NEXT_BUILD_RULES; i++)
+		if (NEXT_BUILD_RULES[i].is_held(r, z))
+			return NEXT_BUILD_RULES[i].error;
+	return NULL;
+}
+
 int run_add_addon(const struct apply_job *job, const struct addon_zip *z, install_progress progress, void *ctx,
 		  const char **error)
 {
 	struct addon_run r;
 	progress(ctx, "prepare", 0);
 	*error = open_run(&r, job);
+	if (!*error && is_dir(r.folder))
+		*error = check_next_build(&r, z);
 	if (!*error && is_dir(r.folder))
 		*error = add_to_folder(&r, z, progress, ctx);
 	if (!*error && !is_dir(r.folder))

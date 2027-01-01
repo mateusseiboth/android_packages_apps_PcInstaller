@@ -186,6 +186,7 @@
     <string name="error_addon_requires">تحتاج هذه الإضافة إلى إضافة تطبيقات Google. أضف تلك الإضافة أولاً.</string>
     <string name="error_wrong_base">هذا التصحيح مخصص لإصدار آخر من النظام.</string>
     <string name="error_addon_other_build">هذه الإضافة مخصصة لإصدار آخر من النظام. حدّث النظام في تحديثات النظام، ثم أضفها مرة أخرى.</string>
+    <string name="error_update_pending">تحديث النظام بانتظار إعادة التشغيل. أعد تشغيل الحاسوب، ثم ثبّت هذه الإضافة.</string>
     <string name="error_no_room">لا توجد مساحة حرة كافية. فرّغ بعض المساحة على الحاسوب وحاول مرة أخرى.</string>
     <string name="error_no_room_disk">القرص %1$s ممتلئ. يحتاج التحديث إلى %2$s إضافية من المساحة الحرة عليه.</string>
     <string name="error_no_room_previous">يؤدي حذف النظام السابق إلى تحرير %1$s، وهو ما يكفي.</string>

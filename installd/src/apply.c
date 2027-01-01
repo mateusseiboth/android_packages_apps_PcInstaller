@@ -494,10 +494,10 @@ static const char *commit_update(struct apply_run *r)
  * services.jar from 20261208-0310 over 20261208-1904, whose system_server then aborted at every start). */
 static const char *check_patch(struct apply_run *r)
 {
-	int is_staged = exists(in_folder(r, SYSTEM_NEW_IMAGE)) || exists(in_folder(r, SYSTEM_NEW_DIR));
 	if (r->job->addon)
 		return "bad_request";
-	return strcmp(r->m->build, r->job->current_build) || is_staged || r->job->is_previous ? "wrong_base" : NULL;
+	int is_other_base = strcmp(r->m->build, r->job->current_build) || is_update_staged(r->folder) || r->job->is_previous;
+	return is_other_base ? "wrong_base" : NULL;
 }
 
 static const char *clear_patch(struct apply_run *r)

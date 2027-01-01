@@ -63,8 +63,10 @@ int is_addon_zip(int fd);
 /* Errors: bad_package (not a stored zip, wrong format, Android or architecture, not an ext4 image). */
 const char *open_addon_zip(struct addon_zip *z, int fd);
 /* Installing google-apps removes the chrome and webview add-ons in the same call (their files are in google-apps).
- * The server refuses a build-bound add-on made for another build before this (addon_other_build, is_addon_allowed_on).
- * Errors: not_installed, mount_failed, bad_request (a name the installer keeps), addon_included (chrome or webview
+ * A build-bound add-on (google-apps) goes in only when the next start runs the build it was made for.
+ * Errors: not_installed, mount_failed, addon_other_build (build-bound, made for another build than the running one),
+ * update_pending (build-bound, with an update waiting for the restart), previous_running (build-bound, from the
+ * previous system), bad_request (a name the installer keeps), addon_included (chrome or webview
  * while google-apps is installed), addon_requires (the add-on its addon.json "requires" names is not installed:
  * gemini without google-apps), no_room, io.
  * Progress steps: prepare, system, finish. */
@@ -81,9 +83,6 @@ const char *commit_addon(struct addon_stage *st);
 void drop_addon(struct addon_stage *st);
 /* True when z was made for build (ro.system.build.date.utc), or when either is unknown (an add-on that names no build). */
 int is_addon_for_build(const struct addon_zip *z, const char *build);
-/* True when z may go over the running system of build: it follows no build, or is_addon_for_build. google-apps is made
- * for one build (published with every release); gemini, chrome and webview only add files and go over any build. */
-int is_addon_allowed_on(const struct addon_zip *z, const char *build);
 /* The add-on zip called name in dir, a folder of add-on zips as they are downloaded (lineage-pc-addons/ on the live USB
  * drive, LIVE_ADDONS_DIR): the last one in name order (the newest release) made for build. Returns its open descriptor
  * with z filled, or -1 when there is none. */

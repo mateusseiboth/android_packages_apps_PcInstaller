@@ -185,6 +185,7 @@
     <string name="error_addon_requires">此附加组件需要 Google 应用附加组件。请先添加该组件。</string>
     <string name="error_wrong_base">此补丁适用于其他系统版本。</string>
     <string name="error_addon_other_build">此附加组件适用于其他系统版本。请先在“系统更新”中更新系统，然后重新添加。</string>
+    <string name="error_update_pending">系统更新正在等待重启。请重启电脑，然后安装此附加组件。</string>
     <string name="error_no_room">可用空间不足，请在电脑上释放一些空间后重试。</string>
     <string name="error_no_room_disk">磁盘 %1$s 已满，本次更新还需要 %2$s 可用空间。</string>
     <string name="error_no_room_previous">删除上一版本系统可释放 %1$s，已足够本次更新。</string>

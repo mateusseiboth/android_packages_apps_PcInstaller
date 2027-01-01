@@ -70,7 +70,7 @@ int remove_staged_update(const char *dir)
 
 int remove_patches(const char *dir) { return remove_tree(build_in(dir, PATCHES_DIR, "")); }
 
-static int is_staged(const char *dir)
+int is_update_staged(const char *dir)
 {
 	return exists(build_in(dir, SYSTEM_NEW_IMAGE, "")) || exists(build_in(dir, SYSTEM_NEW_DIR, ""));
 }
@@ -84,12 +84,12 @@ static int is_old_system_free(const char *dir, const struct previous_keep *keep)
 
 static int is_old_kernel_free(const char *dir, const struct previous_keep *keep)
 {
-	return !keep->kernel_patched && !is_staged(dir);
+	return !keep->kernel_patched && !is_update_staged(dir);
 }
 
 static int is_old_initrd_free(const char *dir, const struct previous_keep *keep)
 {
-	return !keep->initrd_patched && !is_staged(dir);
+	return !keep->initrd_patched && !is_update_staged(dir);
 }
 
 static const struct {
