@@ -99,3 +99,5 @@ allow pc_installd { pc_setup_data_file apex_wifi_data_file }:file relabelto;
 # On an install, the partition pc-init mounted before the policy loaded shows its root unlabeled.
 allow pc_installd unlabeled:dir search;
 allow pc_installd { system_data_file pc_setup_data_file apex_module_data_file apex_wifi_data_file }:dir search;
+# vold stats the files behind the loop devices it finds: on an install, system.img in the install folder.
+allow vold pc_install_file:file getattr;
