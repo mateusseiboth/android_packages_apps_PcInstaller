@@ -69,6 +69,10 @@ allow pc_installd { system_file_type vendor_file_type exec_type }:{ file lnk_fil
 
 # mke2fs (data.img, metadata.img) and tune2fs (an install partition's ext4 features).
 allow pc_installd { e2fs_exec fsck_exec }:file rx_file_perms;
+# mke2fs first asks whether the image is in use: /proc/swaps and a stat of every mounted device (the system's dm devices
+# among them).
+allow pc_installd proc_swaps:file r_file_perms;
+allow pc_installd dm_device:blk_file getattr;
 
 # The running system: build.prop and the editions' apps (/system), the live session's Wi-Fi networks carried into the
 # installed system, and the package cache the update invalidates.
@@ -96,8 +100,9 @@ allow pc_installd rootfs:{ file lnk_file } getattr;
 # system (src/carry.c, label_carry_files): /data/misc, the setup's carry file, apexdata and Wi-Fi's store.
 allow pc_installd { system_data_file pc_setup_data_file apex_module_data_file apex_wifi_data_file }:dir relabelto;
 allow pc_installd { pc_setup_data_file apex_wifi_data_file }:file relabelto;
-# On an install, the partition pc-init mounted before the policy loaded shows its root unlabeled.
-allow pc_installd unlabeled:dir search;
+# On an install, the partition pc-init mounted before the policy loaded shows its root unlabeled. The partition list
+# and the boot menu scan read that root for the install folders (a second mount shares the first one's labels).
+allow pc_installd unlabeled:dir { search getattr open read };
 allow pc_installd { system_data_file pc_setup_data_file apex_module_data_file apex_wifi_data_file }:dir search;
 # vold stats the files behind the loop devices it finds: on an install, system.img in the install folder.
 allow vold pc_install_file:file getattr;
