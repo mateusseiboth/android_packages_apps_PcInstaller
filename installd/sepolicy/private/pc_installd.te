@@ -27,6 +27,9 @@ allow pc_installd { system_app_data_file app_data_file privapp_data_file media_r
 r_dir_file(pc_installd, sysfs)
 r_dir_file(pc_installd, sysfs_devices_block)
 r_dir_file(pc_installd, sysfs_loop)
+# /sys/block (the disks by name) and /dev/block (their nodes): without them the live source was not found (source_missing).
+r_dir_file(pc_installd, sysfs_block)
+allow pc_installd block_device:dir r_dir_perms;
 allow pc_installd pc_disk_block_device:blk_file { rw_file_perms ioctl lock };
 allow pc_installd loop_control_device:chr_file rw_file_perms;
 allow pc_installd loop_device:blk_file { rw_file_perms ioctl };
