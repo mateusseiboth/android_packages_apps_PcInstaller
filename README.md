@@ -482,8 +482,10 @@ on the target's disk comes first; else the one the firmware starts (`boot_rank`:
 on an internal disk; else any other. An ESP on another disk than the install is normal on UEFI (a second disk added
 next to the system's, with the ESP of the first one), and an "ESP" that is not FAT, such as a data partition with
 GParted's boot flag on GPT, is no longer taken (it failed with `esp_failed` at the end of the install). A partition the
-kernel already holds read-only somewhere is mounted read-only too and then remounted read-write (`linux_mount`): a
-second read-write mount of it fails with `EBUSY`. The log names the boot partition and, when it fails, whether mounting
+kernel already holds read-only somewhere is mounted read-only too and then remounted read-write (`mount_shared` in
+`sysmount.c`): a second read-write mount of it fails with `EBUSY`. The other way round, a partition held read-write
+(the ESP on `/mnt/vendor/pc-esp` while firmware updates are on) is mounted read-write and a bind remount makes only that
+mount read-only, so the scans of the boot menu and the disks still see it (#781). The log names the boot partition and, when it fails, whether mounting
 or copying failed and why.
 
 ## Secure Boot

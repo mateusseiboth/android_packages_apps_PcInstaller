@@ -13,30 +13,15 @@
 #include <unistd.h>
 
 #include "efiboot.h"
+#include "sysmount.h"
 #include "sysops.h"
 
-#define MOUNT_FLAGS (MS_NOATIME | MS_NODEV | MS_NOSUID)
-
-/* The kernel will not change a mounted file system between read-only and read-write with a second mount (EBUSY, "would
- * change RO state"): a partition someone holds read-only is mounted read-only here too, then made writable (#630). */
-static int mount_held_read_only(const char *dev, const char *dir, const char *fs)
-{
-	if (mount(dev, dir, fs, MOUNT_FLAGS | MS_RDONLY, NULL))
-		return -1;
-	if (!mount(NULL, dir, NULL, MS_REMOUNT | MOUNT_FLAGS, NULL))
-		return 0;
-	int error = errno;
-	umount2(dir, 0);
-	errno = error;
-	return -1;
-}
+static const struct mount_calls SYS_CALLS = { mount, umount2 };
 
 static int linux_mount(const struct sys_env *env, const char *dev, const char *dir, const char *fs, int read_only)
 {
 	(void)env;
-	if (!mount(dev, dir, fs, MOUNT_FLAGS | (read_only ? MS_RDONLY : 0), NULL))
-		return 0;
-	return errno == EBUSY && !read_only ? mount_held_read_only(dev, dir, fs) : -1;
+	return mount_shared(&SYS_CALLS, dev, dir, fs, read_only);
 }
 
 static int linux_umount(const struct sys_env *env, const char *dir)
