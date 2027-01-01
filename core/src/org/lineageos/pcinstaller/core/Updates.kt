@@ -65,6 +65,9 @@ data class CatalogAddon(
  */
 val BUILD_BOUND_ADDONS = setOf(GOOGLE_APPS_ADDON)
 
+/** How many add-ons one update may bring (installd/src/addon.h, UPDATE_ADDONS_MAX); pc-installd refuses more. */
+const val UPDATE_ADDONS_MAX = 6
+
 /** The text in the person's language, else English, else whatever the list has. */
 fun pickLanguage(texts: Map<String, String>, language: String): String =
     texts[language] ?: texts["en"] ?: texts.values.firstOrNull().orEmpty()
@@ -96,14 +99,14 @@ data class Catalog(
 )
 
 /**
- * What the online list has for this system. isEmpty is about the system itself: add-ons are listed apart. companion
- * is the add-on downloaded and applied together with the update (the Google apps edition: google-apps).
+ * What the online list has for this system. isEmpty is about the system itself: add-ons are listed apart. companions
+ * are the add-ons downloaded and applied together with the update, with one restart for all (Updates.findCompanions).
  */
 data class Offer(
     val update: CatalogEntry?,
     val patches: List<CatalogEntry>,
     val addons: List<AddonOffer> = emptyList(),
-    val companion: CatalogAddon? = null,
+    val companions: List<CatalogAddon> = emptyList(),
 ) {
     val isEmpty: Boolean get() = update == null && patches.isEmpty()
 }
@@ -143,8 +146,34 @@ object Updates {
             update = feed?.entry?.takeIf { route != null },
             patches = catalog.patches.filter { it.url.isNotEmpty() && it.build == running.build && !isApplied(it, applied) },
             addons = findAddonOffers(catalog.addons, running.flavor, installed, running.build),
-            companion = route?.addon,
+            companions = feed?.let { f -> route?.let { findCompanions(f, it, catalog.addons, installed) } }.orEmpty(),
         )
+    }
+
+    /**
+     * What goes in with the update, in the same apply and the same restart: the add-on its route brings (google-apps
+     * made for the update's build), then every installed add-on that follows no build and that the list has newer
+     * (gemini, Chrome, the WebView), so the person never restarts into the new system with the add-ons of before. An
+     * installed add-on with no newer version stays as it is, and none of these holds the update back.
+     */
+    fun findCompanions(feed: SystemFeed, route: UpdateRoute, addons: List<CatalogAddon>, installed: List<Addon>): List<CatalogAddon> {
+        val brought = listOfNotNull(route.addon)
+        return brought + findRefreshes(addons, feed.flavor, installed, brought).take(UPDATE_ADDONS_MAX - brought.size)
+    }
+
+    /**
+     * The installed add-ons that follow no build with a newer version in the list for flavor (the update's edition), the
+     * newest of each name. A build-bound one comes through the route instead, made for the update's build. Chrome and the
+     * WebView are left out while google-apps is installed or comes along: it carries their files.
+     */
+    private fun findRefreshes(addons: List<CatalogAddon>, flavor: String, installed: List<Addon>, brought: List<CatalogAddon>): List<CatalogAddon> {
+        val hasGoogleApps = (installed.map { it.name } + brought.map { it.name }).contains(GOOGLE_APPS_ADDON)
+        return findAddonOffers(addons, flavor, installed)
+            .filter { it.isUpdate && it.addon.name !in BUILD_BOUND_ADDONS }
+            .map { it.addon }
+            .filterNot { hasGoogleApps && it.name in INCLUDED_IN_GOOGLE_APPS }
+            .groupBy { it.name }.values
+            .map { same -> same.reduce { newest, next -> next.takeIf { isNewerVersion(it.version, newest.version) } ?: newest } }
     }
 
     /**

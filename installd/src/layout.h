@@ -30,6 +30,8 @@ int restore_old_file(const char *dir, const char *name, const char *old_name);
 /* An update waiting for the next boot (system.new*, update-locale) and what a cut-off write left
  * (*.tmp). */
 int remove_staged_update(const char *dir);
+/* An update waits in dir for the next boot (system.new.img or system.new/): the next start runs its build. */
+int is_update_staged(const char *dir);
 
 /* "Remove previous systems" (DROP_PREVIOUS): what the running install may drop to free space. */
 struct previous_keep {

@@ -26,5 +26,5 @@ void server_init(struct server *s, const struct sys_env *env, const struct sys_o
 void handle_line(struct server *s, const char *line, reply_fn reply, void *ctx);
 /* fd: the file descriptor that came with the line (SCM_RIGHTS), or -1; the caller closes it. */
 void handle_line_with_fd(struct server *s, const char *line, int fd, reply_fn reply, void *ctx);
-/* fds[0] is the package, fds[1] (APPLY_PACKAGE of an update) the add-on zip that comes with it. */
+/* fds[0] is the package, fds[1..] (APPLY_PACKAGE of an update) the add-on zips that come with it. */
 void handle_line_with_fds(struct server *s, const char *line, const int *fds, int count, reply_fn reply, void *ctx);

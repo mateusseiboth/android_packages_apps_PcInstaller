@@ -138,6 +138,7 @@
     <string name="error_addon_requires">Ten dodatek wymaga dodatku aplikacji Google. Najpierw dodaj tamten.</string>
     <string name="error_wrong_base">Ta łatka dotyczy innej wersji systemu.</string>
     <string name="error_addon_other_build">Ten dodatek jest dla innej wersji systemu. Zaktualizuj system w Aktualizacje systemu, a potem dodaj go ponownie.</string>
+    <string name="error_update_pending">Aktualizacja systemu czeka na ponowne uruchomienie. Uruchom ponownie komputer, a potem zainstaluj ten dodatek.</string>
     <string name="error_no_room">Brak wystarczającej ilości wolnego miejsca. Zwolnij trochę miejsca na komputerze i spróbuj ponownie.</string>
     <string name="error_no_room_disk">Dysk %1$s jest pełny. Aktualizacja wymaga %2$s więcej wolnego miejsca.</string>
     <string name="error_no_room_previous">Usunięcie poprzedniego systemu zwolni %1$s, co wystarczy do instalacji.</string>
@@ -398,9 +399,10 @@
     <string name="error_ntfs_hibernated">Windows jest w stanie hibernacji lub używa szybkiego uruchamiania. Uruchom Windows, wyłącz szybkie uruchamianie, zamknij system i spróbuj ponownie.</string>
     <string name="error_ntfs_dirty">Windows musi najpierw sprawdzić tę partycję. Uruchom Windows, zamknij go normalnie i spróbuj ponownie.</string>
     <string name="error_mount_failed_generic">Nie udało się otworzyć partycji. Sprawdź dysk i spróbuj ponownie.</string>
-    <string name="error_download_no_room">Za mało wolnego miejsca, aby pobrać aktualizację i dodatek z aplikacjami Google. Zwolnij trochę miejsca i spróbuj ponownie.</string>
+    <string name="error_download_no_room">Za mało wolnego miejsca, aby pobrać aktualizację i jej dodatki. Zwolnij trochę miejsca i spróbuj ponownie.</string>
     <string name="error_addon_not_found">Ten dodatek nie jest teraz dostępny. Spróbuj później w Aktualizacjach systemu.</string>
     <string name="offer_update_with_addon">Zawiera dodatek z aplikacjami Google, więc Usługi Google Play, Sklep Play i Twoje aplikacje Google zostają.</string>
+    <string name="offer_update_with_addons">Aktualizuje też te dodatki: %1$s.</string>
     <string name="addon_setup_loading">Wyszukiwanie dodatku…</string>
     <string name="addon_setup_size">Rozmiar pobierania: %1$s</string>
     <string name="addon_setup_done">Zainstalowano. Uruchom ponownie, aby zacząć korzystać.</string>

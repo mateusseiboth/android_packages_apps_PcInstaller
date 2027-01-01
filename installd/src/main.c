@@ -26,6 +26,7 @@
 #include <sys/un.h>
 #include <unistd.h>
 
+#include "addon.h"
 #include "bootfiles.h"
 #include "disks.h"
 #include "grubcfg.h"
@@ -53,9 +54,10 @@ static int is_trusted_peer(int fd)
 	return is_trusted_uid(cred.uid) || cred.uid == getuid();
 }
 
-#define MAX_PASSED_FDS 4
-/* A package, and the add-on that comes with an update. */
-#define MAX_KEPT_FDS 2
+/* A package and the add-ons that come with an update, plus one: too many reach the server, which refuses them,
+ * instead of being cut here. */
+#define MAX_KEPT_FDS (UPDATE_ADDONS_MAX + 2)
+#define MAX_PASSED_FDS (MAX_KEPT_FDS + 2)
 
 /* The descriptors of the next line, in the order they came. */
 struct pending_fds {

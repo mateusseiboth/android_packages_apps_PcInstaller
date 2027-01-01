@@ -96,6 +96,7 @@ import org.lineageos.pcinstaller.core.DeveloperMode
 import org.lineageos.pcinstaller.core.DeveloperResult
 import org.lineageos.pcinstaller.core.DownloadPhase
 import org.lineageos.pcinstaller.core.FlowState
+import org.lineageos.pcinstaller.core.GOOGLE_APPS_ADDON
 import org.lineageos.pcinstaller.core.InstallError
 import org.lineageos.pcinstaller.core.InstallRules
 import org.lineageos.pcinstaller.core.KeyStep
@@ -324,12 +325,17 @@ private fun PreviousCard(state: FlowState, busy: Boolean, actions: Actions) {
 private fun OfferGrid(offer: Offer, state: FlowState, busy: Boolean, actions: Actions) {
     val context = LocalContext.current
     if (offer.isEmpty) return UpToDate(state)
-    // The Google apps edition gets the microG update with the google-apps add-on: one download of both, one apply.
-    val withAddon = offer.companion?.let { stringResource(R.string.offer_update_with_addon) }
+    // The Google apps edition gets the microG update with the google-apps add-on, and the installed add-ons the list has
+    // newer come along: one download of all, one apply, one restart.
+    val language = Locale.getDefault().language
+    val withGoogleApps = offer.companions.firstOrNull { it.name == GOOGLE_APPS_ADDON }?.let { stringResource(R.string.offer_update_with_addon) }
+    val refreshed = offer.companions.filter { it.name != GOOGLE_APPS_ADDON }.map { pickLanguage(it.title, language).ifEmpty { it.name } }
+    val withRefreshed = refreshed.takeIf { it.isNotEmpty() }?.let { stringResource(R.string.offer_update_with_addons, it.joinToString(", ")) }
+    val withAddons = listOfNotNull(withGoogleApps, withRefreshed).joinToString(" ").ifEmpty { null }
     val system = listOfNotNull(offer.update).map { u ->
         composable {
-            OfferTile(Icons.Rounded.SystemUpdate, stringResource(R.string.offer_update_title), withAddon,
-                stringResource(R.string.offer_details, u.version, Texts.bytes(context, u.size + (offer.companion?.size ?: 0))), busy,
+            OfferTile(Icons.Rounded.SystemUpdate, stringResource(R.string.offer_update_title), withAddons,
+                stringResource(R.string.offer_details, u.version, Texts.bytes(context, u.size + offer.companions.sumOf { it.size })), busy,
                 news = findNews(state, u.version)) { actions.download(u) }
         }
     }

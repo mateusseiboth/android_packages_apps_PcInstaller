@@ -186,6 +186,7 @@
     <string name="error_addon_requires">تحتاج هذه الإضافة إلى إضافة تطبيقات Google. أضف تلك الإضافة أولاً.</string>
     <string name="error_wrong_base">هذا التصحيح مخصص لإصدار آخر من النظام.</string>
     <string name="error_addon_other_build">هذه الإضافة مخصصة لإصدار آخر من النظام. حدّث النظام في تحديثات النظام، ثم أضفها مرة أخرى.</string>
+    <string name="error_update_pending">تحديث النظام بانتظار إعادة التشغيل. أعد تشغيل الحاسوب، ثم ثبّت هذه الإضافة.</string>
     <string name="error_no_room">لا توجد مساحة حرة كافية. فرّغ بعض المساحة على الحاسوب وحاول مرة أخرى.</string>
     <string name="error_no_room_disk">القرص %1$s ممتلئ. يحتاج التحديث إلى %2$s إضافية من المساحة الحرة عليه.</string>
     <string name="error_no_room_previous">يؤدي حذف النظام السابق إلى تحرير %1$s، وهو ما يكفي.</string>
@@ -412,9 +413,10 @@
     <string name="error_ntfs_hibernated">Windows في وضع الإسبات أو يستخدم التشغيل السريع. شغّل Windows، وأوقف التشغيل السريع، وأغلق Windows، ثم حاول مرة أخرى.</string>
     <string name="error_ntfs_dirty">يحتاج Windows إلى فحص هذا القسم أولاً. شغّل Windows وأغلقه بشكل طبيعي، ثم حاول مرة أخرى.</string>
     <string name="error_mount_failed_generic">تعذّر فتح القسم. تحقق من القرص وحاول مرة أخرى.</string>
-    <string name="error_download_no_room">لا توجد مساحة حرة كافية لتنزيل التحديث وإضافة تطبيقات Google. فرّغ بعض المساحة وحاول مرة أخرى.</string>
+    <string name="error_download_no_room">لا توجد مساحة حرة كافية لتنزيل التحديث وإضافاته. فرّغ بعض المساحة وحاول مرة أخرى.</string>
     <string name="error_addon_not_found">هذه الإضافة غير متاحة الآن. حاول مرة أخرى لاحقاً في تحديثات النظام.</string>
     <string name="offer_update_with_addon">تأتي مع إضافة تطبيقات Google، لذا تبقى خدمات Play ومتجر Play وتطبيقات Google الخاصة بك.</string>
+    <string name="offer_update_with_addons">يحدّث أيضًا هذه الإضافات: %1$s.</string>
     <string name="addon_setup_loading">جارٍ البحث عن الإضافة…</string>
     <string name="addon_setup_size">حجم التنزيل: %1$s</string>
     <string name="addon_setup_done">تم التثبيت. أعد التشغيل لبدء استخدامها.</string>

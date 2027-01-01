@@ -185,6 +185,7 @@
     <string name="error_addon_requires">此附加组件需要 Google 应用附加组件。请先添加该组件。</string>
     <string name="error_wrong_base">此补丁适用于其他系统版本。</string>
     <string name="error_addon_other_build">此附加组件适用于其他系统版本。请先在“系统更新”中更新系统，然后重新添加。</string>
+    <string name="error_update_pending">系统更新正在等待重启。请重启电脑，然后安装此附加组件。</string>
     <string name="error_no_room">可用空间不足，请在电脑上释放一些空间后重试。</string>
     <string name="error_no_room_disk">磁盘 %1$s 已满，本次更新还需要 %2$s 可用空间。</string>
     <string name="error_no_room_previous">删除上一版本系统可释放 %1$s，已足够本次更新。</string>
@@ -411,9 +412,10 @@
     <string name="error_ntfs_hibernated">Windows 处于休眠状态或启用了快速启动。请启动 Windows，关闭快速启动并关机，然后重试。</string>
     <string name="error_ntfs_dirty">Windows 需要先检查此分区。请启动 Windows，正常关机，然后重试。</string>
     <string name="error_mount_failed_generic">无法打开该分区，请检查磁盘后重试。</string>
-    <string name="error_download_no_room">可用空间不足，无法下载更新和 Google 应用附加组件。请清理部分空间后重试。</string>
+    <string name="error_download_no_room">可用空间不足，无法下载更新及其附加组件。请清理部分空间后重试。</string>
     <string name="error_addon_not_found">此附加组件当前不可用，请稍后在“系统更新”中重试。</string>
     <string name="offer_update_with_addon">随附 Google 应用附加组件，更新后 Play 服务、Play 商店及你的 Google 应用都会保留。</string>
+    <string name="offer_update_with_addons">同时更新这些附加组件：%1$s。</string>
     <string name="addon_setup_loading">正在查找附加组件…</string>
     <string name="addon_setup_size">下载大小：%1$s</string>
     <string name="addon_setup_done">已安装，重启后即可开始使用。</string>

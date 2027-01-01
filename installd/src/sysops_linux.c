@@ -14,9 +14,8 @@
 #include <unistd.h>
 
 #include "efiboot.h"
+#include "sysmount.h"
 #include "sysops.h"
-
-#define MOUNT_FLAGS (MS_NOATIME | MS_NODEV | MS_NOSUID)
 
 /* SELinux labels for what pc-installd mounts (device/pc/pc_x86_64 PcInstaller sepolicy, pc_installd.te). A file
  * system without labels of its own (vfat, exfat, ntfs3, iso9660) gets pc_install_file for every file (context=). One
@@ -34,33 +33,22 @@ static const char *find_label_option(const char *fs)
 	return "context=" INSTALL_FILE_LABEL;
 }
 
-static int mount_labeled(const char *dev, const char *dir, const char *fs, unsigned long flags)
+/* mount(2) with the label option on a new mount of a file system; a remount (no file system named) goes as it is. */
+static int mount_labeled(const char *dev, const char *dir, const char *fs, unsigned long flags, const void *data)
 {
+	if (!fs || data)
+		return mount(dev, dir, fs, flags, data);
 	if (!mount(dev, dir, fs, flags, find_label_option(fs)))
 		return 0;
 	return errno == EINVAL ? mount(dev, dir, fs, flags, NULL) : -1;
 }
 
-/* The kernel will not change a mounted file system between read-only and read-write with a second mount (EBUSY, "would
- * change RO state"): a partition someone holds read-only is mounted read-only here too, then made writable (#630). */
-static int mount_held_read_only(const char *dev, const char *dir, const char *fs)
-{
-	if (mount_labeled(dev, dir, fs, MOUNT_FLAGS | MS_RDONLY))
-		return -1;
-	if (!mount(NULL, dir, NULL, MS_REMOUNT | MOUNT_FLAGS, NULL))
-		return 0;
-	int error = errno;
-	umount2(dir, 0);
-	errno = error;
-	return -1;
-}
+static const struct mount_calls SYS_CALLS = { mount_labeled, umount2 };
 
 static int linux_mount(const struct sys_env *env, const char *dev, const char *dir, const char *fs, int read_only)
 {
 	(void)env;
-	if (!mount_labeled(dev, dir, fs, MOUNT_FLAGS | (read_only ? MS_RDONLY : 0)))
-		return 0;
-	return errno == EBUSY && !read_only ? mount_held_read_only(dev, dir, fs) : -1;
+	return mount_shared(&SYS_CALLS, dev, dir, fs, read_only);
 }
 
 static int linux_umount(const struct sys_env *env, const char *dir)

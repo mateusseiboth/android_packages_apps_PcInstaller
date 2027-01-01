@@ -15,6 +15,7 @@
 #include <unistd.h>
 
 #include "json.h"
+#include "layout.h"
 #include "manifest.h"
 #include "plan.h"
 #include "treecopy.h"
@@ -231,15 +232,15 @@ int is_addon_for_build(const struct addon_zip *z, const char *build)
 }
 
 /* The add-ons made for one system build (PcInstaller core BUILD_BOUND_ADDONS): the google-apps add-on of 20261230-1648
- * laid over a 20261228-1403 install stopped zygote at every start (#687). */
+ * laid over a 20261228-1403 install stopped zygote at every start (#687, #790). */
 static const char *const BUILD_BOUND[] = { GOOGLE_APPS_ADDON };
 
-int is_addon_allowed_on(const struct addon_zip *z, const char *build)
+static int is_build_bound(const struct addon_zip *z)
 {
 	for (size_t i = 0; i < sizeof BUILD_BOUND / sizeof *BUILD_BOUND; i++)
 		if (!strcmp(z->name, BUILD_BOUND[i]))
-			return is_addon_for_build(z, build);
-	return 1;
+			return 1;
+	return 0;
 }
 
 /* ---- add-on zips in a folder (the live USB drive's lineage-pc-addons/) ------------------ */
@@ -586,6 +587,97 @@ void drop_addon(struct addon_stage *st)
 	rmdir(st->dir); /* only when empty */
 }
 
+/* ---- the add-ons that come with an update ----------------------------------------------- */
+
+int has_addon_named(const struct addon_zip *zips, int count, const char *name)
+{
+	for (int i = 0; i < count; i++)
+		if (!strcmp(zips[i].name, name))
+			return 1;
+	return 0;
+}
+
+/* What an update is made for, for the rules below. */
+struct update_target {
+	const char *flavor, *build;
+};
+
+static int is_named_twice(const struct addon_zip *zips, int i, const struct update_target *t)
+{
+	(void)t;
+	return has_addon_named(zips, i, zips[i].name);
+}
+
+/* The Google apps edition's system already has Google's apps (check_addon_edition, server.c). */
+static int is_google_apps_off_microg(const struct addon_zip *zips, int i, const struct update_target *t)
+{
+	return !strcmp(zips[i].name, GOOGLE_APPS_ADDON) && strcmp(t->flavor, "microg");
+}
+
+/* A build-bound add-on must be made for the update's build exactly: one that names no build could be any. */
+static int is_made_for_another_build(const struct addon_zip *zips, int i, const struct update_target *t)
+{
+	return is_build_bound(&zips[i]) && strcmp(zips[i].build, t->build);
+}
+
+static const struct {
+	int (*is_refused)(const struct addon_zip *zips, int i, const struct update_target *t);
+	const char *error;
+} UPDATE_ADDON_RULES[] = {
+	{ is_named_twice, "bad_request" },
+	{ is_google_apps_off_microg, "bad_request" },
+	{ is_made_for_another_build, "wrong_base" },
+};
+
+/* Chrome and the WebView next to google-apps, in either order: google-apps carries their files. */
+static int has_included_next_to_google_apps(const struct addon_zip *zips, int count)
+{
+	int is_included = 0;
+	for (int i = 0; i < count; i++)
+		is_included |= is_included_in_google_apps(zips[i].name);
+	return is_included && has_addon_named(zips, count, GOOGLE_APPS_ADDON);
+}
+
+const char *check_update_addons(const struct addon_zip *zips, int count, const char *flavor, const char *build)
+{
+	const struct update_target t = { flavor, build };
+	if (count > UPDATE_ADDONS_MAX)
+		return "bad_request";
+	for (int i = 0; i < count; i++)
+		for (size_t k = 0; k < sizeof UPDATE_ADDON_RULES / sizeof *UPDATE_ADDON_RULES; k++)
+			if (UPDATE_ADDON_RULES[k].is_refused(zips, i, &t))
+				return UPDATE_ADDON_RULES[k].error;
+	return has_included_next_to_google_apps(zips, count) ? "addon_included" : NULL;
+}
+
+const char *stage_addons(const char *folder, const struct addon_zip *zips, int count, copy_progress on_bytes,
+			 void *ctx, struct addon_set *out)
+{
+	const char *error = count > UPDATE_ADDONS_MAX ? "bad_request" : NULL;
+	*out = (struct addon_set){ .count = 0 };
+	for (int i = 0; !error && i < count; i++) {
+		out->count = i + 1;
+		error = stage_addon(folder, &zips[i], on_bytes, ctx, &out->stages[i]);
+	}
+	return error;
+}
+
+const char *commit_addons(struct addon_set *set)
+{
+	const char *error = NULL;
+	for (int is_bound = 0; is_bound < 2; is_bound++)
+		for (int i = 0; !error && i < set->count; i++)
+			error = is_build_bound(set->stages[i].z) == is_bound ? commit_addon(&set->stages[i]) : NULL;
+	return error;
+}
+
+void drop_addons(struct addon_set *set)
+{
+	for (int i = 0; i < set->count; i++)
+		if (set->stages[i].is_staged)
+			drop_addon(&set->stages[i]);
+}
+
 /* Progress of a lone add-on: the bytes copied as 0..99 of the "system" step. */
 struct copy_meter {
 	install_progress progress;
@@ -617,12 +709,54 @@ static const char *add_to_folder(const struct addon_run *r, const struct addon_z
 	return error;
 }
 
+/* ---- the build the next start runs ---------------------------------------------------- */
+
+/* A build-bound add-on goes in only when the next start runs the build it was made for: the running one, with no
+ * update waiting for the restart and not from the previous system (the next start is the current one). The person
+ * updates the system first; the update brings the add-on of its own build, and System updates offers it after the
+ * restart. An add-on or a system whose build is unknown is not held back (is_addon_for_build). */
+static int is_previous_running(const struct addon_run *r, const struct addon_zip *z)
+{
+	(void)z;
+	return r->job->is_previous;
+}
+
+static int is_update_waiting(const struct addon_run *r, const struct addon_zip *z)
+{
+	(void)z;
+	return is_update_staged(r->folder);
+}
+
+static int is_other_build(const struct addon_run *r, const struct addon_zip *z)
+{
+	return !is_addon_for_build(z, r->job->current_build);
+}
+
+static const struct {
+	int (*is_held)(const struct addon_run *r, const struct addon_zip *z);
+	const char *error;
+} NEXT_BUILD_RULES[] = {
+	{ is_previous_running, "previous_running" },
+	{ is_update_waiting, "update_pending" },
+	{ is_other_build, "addon_other_build" },
+};
+
+static const char *check_next_build(const struct addon_run *r, const struct addon_zip *z)
+{
+	for (size_t i = 0; is_build_bound(z) && i < sizeof NEXT_BUILD_RULES / sizeof *NEXT_BUILD_RULES; i++)
+		if (NEXT_BUILD_RULES[i].is_held(r, z))
+			return NEXT_BUILD_RULES[i].error;
+	return NULL;
+}
+
 int run_add_addon(const struct apply_job *job, const struct addon_zip *z, install_progress progress, void *ctx,
 		  const char **error)
 {
 	struct addon_run r;
 	progress(ctx, "prepare", 0);
 	*error = open_run(&r, job);
+	if (!*error && is_dir(r.folder))
+		*error = check_next_build(&r, z);
 	if (!*error && is_dir(r.folder))
 		*error = add_to_folder(&r, z, progress, ctx);
 	if (!*error && !is_dir(r.folder))
