@@ -47,8 +47,13 @@ allow pc_installd proc_cmdline:file r_file_perms;
 # labels and show files without one as pc_install_file (defcontext=, src/sysops_linux.c). Mount points: its own
 # folders and the ESP's for fwupd (/mnt/vendor/pc-esp).
 allow pc_installd { pc_installd_mnt_file mnt_vendor_file }:dir { create_dir_perms mounton };
-allow pc_installd { vfat exfat labeledfs unlabeled }:filesystem { mount unmount remount relabelfrom };
-allow pc_installd pc_install_file:filesystem { mount unmount remount relabelto };
+allow pc_installd { vfat exfat iso9660 labeledfs unlabeled }:filesystem { mount unmount remount relabelfrom };
+# A file system already mounted with that context (the live drive, once per session) is mounted again from it.
+allow pc_installd pc_install_file:filesystem { mount unmount remount relabelfrom relabelto getattr };
+# The live ISO's own mount (pc-init, iso9660 without context=): the source's kernel, initrd and system.img.
+r_dir_file(pc_installd, iso9660)
+# Kernel threads a mount starts (loop workers): their priority stays the kernel's.
+dontaudit pc_installd kernel:process setsched;
 allow pc_install_file pc_install_file:filesystem associate;
 allow pc_installd self:capability { sys_admin chown fowner fsetid dac_override dac_read_search setfcap };
 
