@@ -89,7 +89,8 @@ allow pc_installd rootfs:dir r_dir_perms;
 allow pc_installd apex_module_data_file:dir search;
 # The walk over the source image's root (folder installs measure and copy it): its mount points keep their labels.
 allow pc_installd { device oemfs }:dir r_dir_perms;
-allow pc_installd { system_dlkm_file storage_file postinstall_mnt_dir metadata_file linkerconfig_file apex_mnt_dir }:dir getattr;
+allow pc_installd { system_dlkm_file storage_file postinstall_mnt_dir metadata_file linkerconfig_file apex_mnt_dir system_data_root_file }:dir r_dir_perms;
+allow pc_installd cache_file:lnk_file getattr;
 allow pc_installd rootfs:{ file lnk_file } getattr;
 # The kept settings and Wi-Fi networks written into the new install's data get the labels they have in the running
 # system (src/carry.c, label_carry_files): /data/misc, the setup's carry file, apexdata and Wi-Fi's store.
@@ -97,3 +98,4 @@ allow pc_installd { system_data_file pc_setup_data_file apex_module_data_file ap
 allow pc_installd { pc_setup_data_file apex_wifi_data_file }:file relabelto;
 # On an install, the partition pc-init mounted before the policy loaded shows its root unlabeled.
 allow pc_installd unlabeled:dir search;
+allow pc_installd { system_data_file pc_setup_data_file apex_module_data_file apex_wifi_data_file }:dir search;
