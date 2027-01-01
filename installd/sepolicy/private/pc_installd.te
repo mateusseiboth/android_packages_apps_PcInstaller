@@ -54,6 +54,9 @@ allow pc_installd pc_install_file:filesystem { mount unmount remount relabelfrom
 r_dir_file(pc_installd, iso9660)
 # Kernel threads a mount starts (loop workers): their priority stays the kernel's.
 dontaudit pc_installd kernel:process setsched;
+# A USB drive vold already mounted (vfat or exfat, no context=): a second mount shares vold's labels, and the
+# partition walk reads its root (update from the live session, cycle 22).
+allow pc_installd { vfat exfat }:dir r_dir_perms;
 allow pc_install_file pc_install_file:filesystem associate;
 allow pc_installd self:capability { sys_admin chown fowner fsetid dac_override dac_read_search setfcap };
 
