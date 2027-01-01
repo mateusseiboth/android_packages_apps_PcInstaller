@@ -82,3 +82,8 @@ allow pc_installd system_data_file:file { getattr unlink };
 allow pc_installd pc_efivarfs:dir rw_dir_perms;
 allow pc_installd pc_efivarfs:file create_file_perms;
 allowxperm pc_installd pc_efivarfs:file ioctl { FS_IOC_GETFLAGS FS_IOC_SETFLAGS };
+
+# The root folder of the source's system.img once mounted (rootfs, as in the image) and /data/misc/apexdata on the way
+# to the Wi-Fi networks carried into the install.
+allow pc_installd rootfs:dir r_dir_perms;
+allow pc_installd apex_module_data_file:dir search;
