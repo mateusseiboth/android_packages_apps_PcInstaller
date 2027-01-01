@@ -48,7 +48,7 @@ struct apply_run {
 	int is_loaders_carried; /* the package has a bootloader member: the ESP gets it after the commit */
 	int is_loaders_reinstalled; /* the loaders kept in the install folder go to the ESP again */
 	int is_update_staged; /* GRUB counts the starts of the new system (the start check, grubcfg.h) */
-	struct addon_stage addon; /* the add-on that comes with an update, staged until the commit */
+	struct addon_set addons; /* the add-ons that come with an update, staged until the commit */
 	const char *step, *reported_step;
 	unsigned long long total, done;
 	int percent;
@@ -413,19 +413,18 @@ static const char *receive_member(struct apply_run *r, const struct manifest_fil
 
 /* ---- update --------------------------------------------------------------------------- */
 
-/* An add-on comes only with the microG update: the google-apps add-on made for that same build. With it the
- * Google apps edition moves to the microG edition without a start that lacks Google's apps (same GSF ID, same
- * Play Store data), and the microG edition with google-apps replaces its add-on with the one of the new build
- * (same file, plan_addon), so the new system never starts under the add-on of the build before (#735). */
+/* The add-ons that come with an update (check_update_addons): google-apps only with the microG update and made for
+ * that same build. With it the Google apps edition moves to the microG edition without a start that lacks Google's
+ * apps (same GSF ID, same Play Store data), and the microG edition with google-apps replaces its add-on with the one
+ * of the new build (same file, plan_addon), so the new system never starts under the add-on of the build before
+ * (#735). The installed add-ons the list has newer come too, so one restart brings the system and all of them. */
 static const char *check_update(struct apply_run *r)
 {
-	const struct addon_zip *z = r->job->addon;
-	if (z && (strcmp(z->name, GOOGLE_APPS_ADDON) || strcmp(r->m->flavor, "microg")))
-		return "bad_request";
-	if (z && strcmp(z->build, r->m->build))
-		return "wrong_base";
-	int is_moving = z && !strcmp(r->job->current_flavor, "gapps");
-	return strcmp(r->m->flavor, r->job->current_flavor) && !is_moving ? "wrong_flavor" : NULL;
+	const struct apply_job *job = r->job;
+	const char *error = check_update_addons(job->addons, job->addon_count, r->m->flavor, r->m->build);
+	int is_moving = has_addon_named(job->addons, job->addon_count, GOOGLE_APPS_ADDON) &&
+			!strcmp(job->current_flavor, "gapps");
+	return error ? error : strcmp(r->m->flavor, job->current_flavor) && !is_moving ? "wrong_flavor" : NULL;
 }
 
 /* A staged update the person replaces with this one goes too. */
@@ -434,8 +433,10 @@ static const char *clear_update(struct apply_run *r) { return remove_staged_upda
 /* An extracted install copies the image's files out of it, next to the image. */
 static unsigned long long measure_update_extra(const struct apply_run *r)
 {
-	unsigned long long addon = r->job->addon ? r->job->addon->image_size : 0;
-	return addon + (r->state.is_image ? 0 : find_manifest_file(r->m, "system")->image_size);
+	unsigned long long addons = 0;
+	for (int i = 0; i < r->job->addon_count; i++)
+		addons += r->job->addons[i].image_size;
+	return addons + (r->state.is_image ? 0 : find_manifest_file(r->m, "system")->image_size);
 }
 
 static int stage_system_image(struct apply_run *r)
@@ -472,8 +473,8 @@ static const char *commit_update(struct apply_run *r)
 	enter_step(r, "system");
 	if (stage(r))
 		return find_io_error();
-	/* The add-on goes in right after the system, before anything else changes; without it the update is undone. */
-	const char *error = r->addon.is_staged ? commit_addon(&r->addon) : NULL;
+	/* The add-ons go in right after the system, before anything else changes; without them the update is undone. */
+	const char *error = commit_addons(&r->addons);
 	if (error) {
 		remove_staged_update(r->folder);
 		return error;
@@ -494,7 +495,7 @@ static const char *commit_update(struct apply_run *r)
  * services.jar from 20261208-0310 over 20261208-1904, whose system_server then aborted at every start). */
 static const char *check_patch(struct apply_run *r)
 {
-	if (r->job->addon)
+	if (r->job->addon_count)
 		return "bad_request";
 	int is_other_base = strcmp(r->m->build, r->job->current_build) || is_update_staged(r->folder) || r->job->is_previous;
 	return is_other_base ? "wrong_base" : NULL;
@@ -596,13 +597,13 @@ static const char *step_open(struct apply_run *r)
 	return measure_free(r->folder) < need ? note_no_room(r, need) : NULL;
 }
 
-/* The add-on that comes with an update, copied after the package was read to its end. */
-static const char *receive_addon(struct apply_run *r)
+/* The add-ons that come with an update, copied after the package was read to its end. */
+static const char *receive_addons(struct apply_run *r)
 {
-	if (!r->job->addon)
+	if (!r->job->addon_count)
 		return NULL;
 	enter_step(r, "system");
-	return stage_addon(r->folder, r->job->addon, on_copied, r, &r->addon);
+	return stage_addons(r->folder, r->job->addons, r->job->addon_count, on_copied, r, &r->addons);
 }
 
 static const char *step_receive(struct apply_run *r)
@@ -611,7 +612,7 @@ static const char *step_receive(struct apply_run *r)
 	for (int i = 0; !error && i < r->m->count; i++)
 		error = receive_member(r, &r->m->files[i]);
 	error = error ? error : finish_package(r->pkg);
-	return error ? error : receive_addon(r);
+	return error ? error : receive_addons(r);
 }
 
 static const char *step_commit(struct apply_run *r) { return find_type(r->m)->commit(r); }
@@ -695,8 +696,8 @@ int run_apply(const struct apply_job *job, struct package *pkg, install_progress
 	}
 	if (*error && r->target_mounted)
 		remove_tmp_files(r);
-	if (*error && r->addon.is_staged)
-		drop_addon(&r->addon);
+	if (*error)
+		drop_addons(&r->addons);
 	/* The disk filled up while writing: the estimate was short, so the report is made from what is free now. */
 	if (*error && !strcmp(*error, "no_room") && r->target_mounted && job->room && !job->room->need)
 		fill_room(r, measure_package(r->m) + find_type(r->m)->measure_extra(r) + find_type(r->m)->margin);

@@ -102,7 +102,16 @@ the device tree only adds both to `PRODUCT_PACKAGES`.
     (`download_no_room`); a failed or cancelled download applies nothing. Then one `APPLY_PACKAGE` carries both
     (below), so the first start of the new system already has Google Play services, the Play Store and the
     Google apps with their data (same GSF ID). From then on the install reads as `microg` (the add-on's folder)
-    and gets the update alone, and add-on updates in Add-ons. "Download" saves the file in the app's files
+    and gets the update without it, and add-on updates in Add-ons.
+    **The add-ons come with the update (#790):** every installed add-on that follows no build (`gemini`, `chrome`,
+    `webview`) and that the list has with a newer `version` for the update's edition is downloaded with the update and
+    goes in the same `APPLY_PACKAGE`, so one restart brings the new system and its newer add-ons
+    (`Offer.companions`, `Updates.findCompanions`; at most `UPDATE_ADDONS_MAX`, 6). An installed add-on with no newer
+    version stays as it is, a bundled one or one without a version is left alone, `chrome` and `webview` are left out
+    while `google-apps` is installed or comes along, and none of them holds the update back. They still go over any
+    build on their own too (Add-ons). The update's tile says which add-ons it also updates, and its size counts them.
+    Each add-on downloads into its own folder (`files/downloads-addon/<name>/`); anything else in that folder is
+    deleted when a download starts. "Download" saves the file in the app's files
     (`files/downloads/package.tar`, one file at most, with `package.source` holding its url and sha256), shows
     received and total size, speed over the last seconds and time left, checks size and sha256 over the whole
     file, and goes on as a picked file. Otherwise: "Your system is up to date.", or a plain message when the
@@ -529,7 +538,7 @@ data lines, then `OK` or `ERR code=<error>`.
 | `FIND_UPDATE` | `UPDATE source= version= build_utc= current_version= current_utc= newer=0/1 mok_enrolled= mok_queued=` | installed system: finds a live USB drive and makes it the source of the next `INSTALL` |
 | `ENROLL_KEY` | `MOK password=<8 digits>` | queues the source's key for MokManager (`source_missing` without it, `efi_failed` when the variables cannot be written) |
 | `PACKAGE_INFO` (+fd) | none: `OK type= version= name= description= flavor= build= current_build= current_flavor= kernel= initrd= system= overlay= size= developer=` | installed system: reads an update or patch file; the app also refuses an update of another flavor and a patch whose `build` is not `current_build` |
-| `APPLY_PACKAGE locale=` (+fd [+fd]) | `PROGRESS step= percent=`, then `OK reboot=1 [loaders=]` | stages the update (next boot) or applies the patch; `loaders` only when the package carried the `bootloader` member; a second descriptor with an update is the add-on that goes in with it (below) |
+| `APPLY_PACKAGE locale=` (+fd [+fd...]) | `PROGRESS step= percent=`, then `OK reboot=1 [loaders=]` | stages the update (next boot) or applies the patch; `loaders` only when the package carried the `bootloader` member; the descriptors after an update's are the add-ons that go in with it, at most 6 (below) |
 | `PATCHES` | `PATCH name= version= description= kernel= initrd= developer=` | the applied patches, in name order; `developer=1`: applied with the developer mode's key (see "Developer mode") |
 | `PREVIOUS` | none: `OK bytes= running_previous=0/1` | installed system: what `DROP_PREVIOUS` would free now; `bytes=0` while the previous system is the one running (`running_previous=1`) |
 | `DROP_PREVIOUS` | none: `OK freed=<bytes>` | deletes the previous systems (see "Free up space") and rewrites the install's entry in every menu; `previous_running` while the previous system runs |
@@ -582,15 +591,22 @@ brings the `google-apps` add-on of its own build in the same apply, like the Goo
 list has that add-on. pc-init also leaves out, at boot, an installed add-on made for another build that replaces files
 of the system (device README, `is_foreign_layer`). `gemini`, `chrome` and `webview` only add files and go over any build.
 
-**An update with its add-on (the Google apps edition moving to microG, or the microG edition keeping google-apps).** `APPLY_PACKAGE` of an update takes a second
-descriptor on the same write: the add-on zip that goes in with it (`job.addon`, `apply.h`). Only the `google-apps`
-add-on with a microG update (`bad_request` otherwise), and only the one made for the update's build: its `addon.json`
-`build` must equal the manifest's `build` (`wrong_base`; `make_addon.py --build`). The microG update is then accepted on a
-`gapps` system. The room checked first is the update's plus the add-on image. The add-on is copied after the package was
-read to its end, as `addons/<NN>-google-apps.img.tmp`, which pc-init never reads; right after the system is staged the
-image is renamed into place with its json (and the `chrome` and `webview` add-ons removed). If anything fails before that, the update's
-files and the add-on copy are both deleted; if the add-on cannot be put in place, the staged system is removed too, so
-the install keeps starting the old system with nothing changed. The previous system (the Google apps edition) also gets
+**An update with its add-ons (the Google apps edition moving to microG, the microG edition keeping google-apps, and
+the installed add-ons the list has newer).** `APPLY_PACKAGE` of an update takes more descriptors on the same write: the
+add-on zips that go in with it (`job.addons`, `apply.h`; `check_update_addons`, `addon.c`), at most `UPDATE_ADDONS_MAX`
+(6; more is `bad_request` before anything is read; pc-installd keeps one descriptor more than that, so too many are
+refused, never cut). `google-apps` only with a microG update (`bad_request` otherwise), and only the one made for the
+update's build: its `addon.json` `build` must equal the manifest's `build` (`wrong_base`; `make_addon.py --build`). The
+other add-ons go over any build. Each name once (`bad_request`), never `chrome` or `webview` next to `google-apps`
+(`addon_included`), and an add-on that requires another one only when that one is in `addons/` (`addon_requires`). With
+`google-apps` among them the microG update is accepted on a `gapps` system. The room checked first is the update's plus
+every add-on image. The add-ons are copied after the package was read to its end, as `addons/<NN>-<name>.img.tmp`,
+which pc-init never reads, each in the place of the one it replaces; right after the system is staged every image is
+renamed into place with its json (`commit_addons`; `google-apps` also removes the `chrome` and `webview` add-ons). The
+add-ons that follow no build go first and `google-apps` last. If anything fails before that, the update's files and
+the add-on copies are all deleted; if an add-on cannot be put in place, the staged system is removed too, so the
+install keeps starting the old system, and an add-on made for the new build is never left over it (the ones already
+renamed go over any build). The previous system (the Google apps edition) also gets
 the add-on laid over it when GRUB falls back to it: the add-on is the same set of Google apps with microG hidden, so it
 still starts.
 `PACKAGE_INFO` reads the

@@ -158,8 +158,11 @@ data class PackageInfo(
     val hasSystem: Boolean,
     val hasOverlay: Boolean,
     val size: Long,
-    /** Updates only: the add-on downloaded to go in with it (google-apps for the Google apps edition), or empty. */
-    val companion: String = "",
+    /**
+     * Updates only: the add-ons downloaded to go in with it (Offer.companions): google-apps for the Google apps edition,
+     * and the installed add-ons the list has newer.
+     */
+    val companions: List<String> = emptyList(),
     /** A test patch signed with the person's own key (developer mode), not with the project's. */
     val isDeveloperSigned: Boolean = false,
 ) {
@@ -172,7 +175,7 @@ private fun isDifferent(a: String, b: String): Boolean = a.isNotEmpty() && b.isN
 
 /** The Google apps edition takes the microG update together with the google-apps add-on (Updates.findRoute). */
 private fun isMoveToAddon(p: PackageInfo): Boolean =
-    p.companion == GOOGLE_APPS_ADDON && p.flavor == "microg" && p.currentFlavor == "gapps"
+    GOOGLE_APPS_ADDON in p.companions && p.flavor == "microg" && p.currentFlavor == "gapps"
 
 const val GOOGLE_APPS_ADDON = "google-apps"
 

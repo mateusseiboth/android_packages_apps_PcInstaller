@@ -413,9 +413,10 @@
     <string name="error_ntfs_hibernated">Windows is hibernated or uses Fast Startup. Start Windows, turn off Fast Startup, shut it down, then try again.</string>
     <string name="error_ntfs_dirty">Windows needs to check this partition first. Start Windows, shut it down normally, then try again.</string>
     <string name="error_mount_failed_generic">The partition could not be opened. Check the disk and try again.</string>
-    <string name="error_download_no_room">There is not enough free space to download the update and the Google apps add-on. Free some space and try again.</string>
+    <string name="error_download_no_room">There is not enough free space to download the update and its add-ons. Free some space and try again.</string>
     <string name="error_addon_not_found">This add-on is not available right now. Try again later in System updates.</string>
     <string name="offer_update_with_addon">Comes with the Google apps add-on, so Play services, the Play Store and your Google apps stay.</string>
+    <string name="offer_update_with_addons">Also updates these add-ons: %1$s.</string>
     <string name="addon_setup_loading">Looking for the add-on…</string>
     <string name="addon_setup_size">Download size: %1$s</string>
     <string name="addon_setup_done">Installed. Restart to start using it.</string>

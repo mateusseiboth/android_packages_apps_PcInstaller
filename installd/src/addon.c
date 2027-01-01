@@ -587,6 +587,97 @@ void drop_addon(struct addon_stage *st)
 	rmdir(st->dir); /* only when empty */
 }
 
+/* ---- the add-ons that come with an update ----------------------------------------------- */
+
+int has_addon_named(const struct addon_zip *zips, int count, const char *name)
+{
+	for (int i = 0; i < count; i++)
+		if (!strcmp(zips[i].name, name))
+			return 1;
+	return 0;
+}
+
+/* What an update is made for, for the rules below. */
+struct update_target {
+	const char *flavor, *build;
+};
+
+static int is_named_twice(const struct addon_zip *zips, int i, const struct update_target *t)
+{
+	(void)t;
+	return has_addon_named(zips, i, zips[i].name);
+}
+
+/* The Google apps edition's system already has Google's apps (check_addon_edition, server.c). */
+static int is_google_apps_off_microg(const struct addon_zip *zips, int i, const struct update_target *t)
+{
+	return !strcmp(zips[i].name, GOOGLE_APPS_ADDON) && strcmp(t->flavor, "microg");
+}
+
+/* A build-bound add-on must be made for the update's build exactly: one that names no build could be any. */
+static int is_made_for_another_build(const struct addon_zip *zips, int i, const struct update_target *t)
+{
+	return is_build_bound(&zips[i]) && strcmp(zips[i].build, t->build);
+}
+
+static const struct {
+	int (*is_refused)(const struct addon_zip *zips, int i, const struct update_target *t);
+	const char *error;
+} UPDATE_ADDON_RULES[] = {
+	{ is_named_twice, "bad_request" },
+	{ is_google_apps_off_microg, "bad_request" },
+	{ is_made_for_another_build, "wrong_base" },
+};
+
+/* Chrome and the WebView next to google-apps, in either order: google-apps carries their files. */
+static int has_included_next_to_google_apps(const struct addon_zip *zips, int count)
+{
+	int is_included = 0;
+	for (int i = 0; i < count; i++)
+		is_included |= is_included_in_google_apps(zips[i].name);
+	return is_included && has_addon_named(zips, count, GOOGLE_APPS_ADDON);
+}
+
+const char *check_update_addons(const struct addon_zip *zips, int count, const char *flavor, const char *build)
+{
+	const struct update_target t = { flavor, build };
+	if (count > UPDATE_ADDONS_MAX)
+		return "bad_request";
+	for (int i = 0; i < count; i++)
+		for (size_t k = 0; k < sizeof UPDATE_ADDON_RULES / sizeof *UPDATE_ADDON_RULES; k++)
+			if (UPDATE_ADDON_RULES[k].is_refused(zips, i, &t))
+				return UPDATE_ADDON_RULES[k].error;
+	return has_included_next_to_google_apps(zips, count) ? "addon_included" : NULL;
+}
+
+const char *stage_addons(const char *folder, const struct addon_zip *zips, int count, copy_progress on_bytes,
+			 void *ctx, struct addon_set *out)
+{
+	const char *error = count > UPDATE_ADDONS_MAX ? "bad_request" : NULL;
+	*out = (struct addon_set){ .count = 0 };
+	for (int i = 0; !error && i < count; i++) {
+		out->count = i + 1;
+		error = stage_addon(folder, &zips[i], on_bytes, ctx, &out->stages[i]);
+	}
+	return error;
+}
+
+const char *commit_addons(struct addon_set *set)
+{
+	const char *error = NULL;
+	for (int is_bound = 0; is_bound < 2; is_bound++)
+		for (int i = 0; !error && i < set->count; i++)
+			error = is_build_bound(set->stages[i].z) == is_bound ? commit_addon(&set->stages[i]) : NULL;
+	return error;
+}
+
+void drop_addons(struct addon_set *set)
+{
+	for (int i = 0; i < set->count; i++)
+		if (set->stages[i].is_staged)
+			drop_addon(&set->stages[i]);
+}
+
 /* Progress of a lone add-on: the bytes copied as 0..99 of the "system" step. */
 struct copy_meter {
 	install_progress progress;

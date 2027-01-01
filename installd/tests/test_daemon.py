@@ -66,6 +66,23 @@ class SocketTest(unittest.TestCase):
                          "ERR code=source_missing")
 
 
+    def apply_with_addons(self, addons):
+        """APPLY_PACKAGE with a package and that many add-on zips on the same write (SCM_RIGHTS)."""
+        files = [tempfile.TemporaryFile() for _ in range(1 + addons)]
+        try:
+            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+                s.connect(self.path)
+                socket.send_fds(s, [b"APPLY_PACKAGE locale=en\n"], [f.fileno() for f in files])
+                return s.makefile().readline().rstrip("\n")
+        finally:
+            for f in files:
+                f.close()
+
+    def test_an_update_brings_every_installed_addon(self):
+        # UPDATE_ADDONS_MAX (apply.h) add-ons reach the update's checks; one more is refused, never cut.
+        self.assertNotEqual(self.apply_with_addons(6), "ERR code=bad_request")
+        self.assertEqual(self.apply_with_addons(7), "ERR code=bad_request")
+
 
 class InitSocketTest(unittest.TestCase):
     # On Android, init creates and binds /dev/socket/pc_installd and passes it in

@@ -10,7 +10,7 @@ interface Transport {
     /** Sends line with file's descriptor attached to the same write (SCM_RIGHTS), for the package commands. */
     fun sendWithFile(line: String, file: FileDescriptor): Unit = throw IOException("this transport cannot pass files")
 
-    /** Sends line with several descriptors on the same write, in order (an update and the add-on that comes with it). */
+    /** Sends line with several descriptors on the same write, in order (an update and the add-ons that come with it). */
     fun sendWithFiles(line: String, files: List<FileDescriptor>): Unit =
         files.singleOrNull()?.let { sendWithFile(line, it) } ?: throw IOException("this transport cannot pass several files")
 
@@ -56,12 +56,12 @@ class InstallerClient(private val transport: Transport) {
 
     /**
      * Stages an update, applies a patch or adds an add-on; it takes effect on the next start. locale: the app's language
-     * tag. addon: with an update, the add-on zip that goes in with it (both or neither).
+     * tag. addons: with an update, the add-on zips that go in with it, up to UPDATE_ADDONS_MAX (all or none).
      */
     fun applyPackage(
-        file: FileDescriptor, locale: String, onProgress: (InstallStep, Int) -> Unit, addon: FileDescriptor? = null,
+        file: FileDescriptor, locale: String, onProgress: (InstallStep, Int) -> Unit, addons: List<FileDescriptor> = emptyList(),
     ): DaemonResult<Unit> =
-        request("APPLY_PACKAGE", "locale" to locale, files = listOfNotNull(file, addon), onLine = { m -> m.reportProgress(onProgress) }) { }
+        request("APPLY_PACKAGE", "locale" to locale, files = listOf(file) + addons, onLine = { m -> m.reportProgress(onProgress) }) { }
 
     /** Whether an update left a copy of the startup menu's loaders to reinstall. */
     fun loadersKept(): DaemonResult<Boolean> = request("LOADERS") { lines -> lines.single("OK").flag("loaders_kept") }

@@ -412,9 +412,10 @@
     <string name="error_ntfs_hibernated">O Windows está hibernado ou usa a Inicialização rápida. Inicie o Windows, desative a Inicialização rápida, desligue-o e tente de novo.</string>
     <string name="error_ntfs_dirty">O Windows precisa verificar esta partição antes. Inicie o Windows, desligue-o normalmente e tente de novo.</string>
     <string name="error_mount_failed_generic">Não foi possível abrir a partição. Verifique o disco e tente de novo.</string>
-    <string name="error_download_no_room">Não há espaço livre suficiente para baixar a atualização e o complemento de apps do Google. Libere espaço e tente de novo.</string>
+    <string name="error_download_no_room">Não há espaço livre suficiente para baixar a atualização e seus complementos. Libere espaço e tente de novo.</string>
     <string name="error_addon_not_found">Este complemento não está disponível agora. Tente de novo mais tarde em Atualizações do sistema.</string>
     <string name="offer_update_with_addon">Vem com o complemento de apps do Google: o Google Play Services, a Play Store e seus apps do Google continuam.</string>
+    <string name="offer_update_with_addons">Também atualiza estes complementos: %1$s.</string>
     <string name="addon_setup_loading">Procurando o complemento…</string>
     <string name="addon_setup_size">Tamanho do download: %1$s</string>
     <string name="addon_setup_done">Instalado. Reinicie para começar a usar.</string>

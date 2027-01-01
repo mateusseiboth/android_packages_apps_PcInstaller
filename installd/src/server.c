@@ -32,7 +32,8 @@ struct request {
 	reply_fn reply;
 	void *ctx;
 	int fd;          /* the package a request carries, or -1 */
-	int addon_fd;    /* APPLY_PACKAGE of an update: the add-on zip that comes with it, or -1 */
+	const int *addon_fds; /* APPLY_PACKAGE of an update: the add-on zips that come with it (addon_count of them) */
+	int addon_count;
 	struct line *ok; /* the closing OK line, which some requests give fields */
 };
 
@@ -747,6 +748,15 @@ static void send_room(const struct request *q, const char *error, const struct r
 	send_line(q, &l);
 }
 
+/* The descriptors after the package: the add-ons that go in with this update (apply.h, job.addons). */
+static const char *open_update_addons(const struct request *q, struct addon_zip *zips)
+{
+	const char *error = NULL;
+	for (int i = 0; !error && i < q->addon_count; i++)
+		error = open_addon_zip(&zips[i], q->addon_fds[i]);
+	return error;
+}
+
 static const char *handle_apply_package(const struct request *q)
 {
 	struct apply_job job;
@@ -755,11 +765,13 @@ static const char *handle_apply_package(const struct request *q)
 	if (is_addon_zip(q->fd))
 		return handle_apply_addon(q);
 	const char *locale = find_field(q->m, "locale") ? find_field(q->m, "locale") : "";
-	struct addon_zip zip;
-	const char *error = is_valid_locale(locale) ? open_request_package(q, &job, &pkg) : "bad_request";
-	/* A second descriptor: the google-apps add-on that goes in with this update (apply.h, job.addon). */
-	error = error || q->addon_fd < 0 ? error : open_addon_zip(&zip, q->addon_fd);
-	job.addon = !error && q->addon_fd >= 0 ? &zip : NULL;
+	struct addon_zip zips[UPDATE_ADDONS_MAX];
+	/* More add-ons than an update may bring: refused before anything is read, never cut short. */
+	const char *error = is_valid_locale(locale) && q->addon_count <= UPDATE_ADDONS_MAX ? NULL : "bad_request";
+	error = error ? error : open_request_package(q, &job, &pkg);
+	error = error ? error : open_update_addons(q, zips);
+	job.addons = zips;
+	job.addon_count = error ? 0 : q->addon_count;
 	if (!error) {
 		struct room_report room = { 0 };
 		job.locale = locale;
@@ -1392,7 +1404,8 @@ void handle_line_with_fds(struct server *s, const char *line, const int *fds, in
 {
 	struct msg m;
 	struct line ok;
-	struct request q = { s, &m, reply, ctx, count > 0 ? fds[0] : -1, count > 1 ? fds[1] : -1, &ok };
+	int addon_count = count > 1 ? count - 1 : 0;
+	struct request q = { s, &m, reply, ctx, count > 0 ? fds[0] : -1, addon_count ? fds + 1 : NULL, addon_count, &ok };
 	line_begin(&ok, "OK");
 	const char *error = parse_msg(line, &m) ? "bad_request" : dispatch(&q);
 	if (error) {

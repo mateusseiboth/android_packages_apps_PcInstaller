@@ -81,6 +81,33 @@ const char *stage_addon(const char *folder, const struct addon_zip *z, copy_prog
 const char *commit_addon(struct addon_stage *st);
 /* Deletes a staged image that was not committed. */
 void drop_addon(struct addon_stage *st);
+
+/* How many add-ons one update may bring (APPLY_PACKAGE: the descriptors after the package). */
+#define UPDATE_ADDONS_MAX 6
+
+/* The add-ons that come with an update: every installed one the list has newer, and the google-apps add-on made for the
+ * update's build. All are staged before the commit, so the new system and its add-ons start together, after one
+ * restart. */
+struct addon_set {
+	struct addon_stage stages[UPDATE_ADDONS_MAX];
+	int count;
+};
+
+/* True when one of the count zips is called name. */
+int has_addon_named(const struct addon_zip *zips, int count, const char *name);
+/* Whether the count zips may come with an update of flavor made for build: a build-bound add-on (google-apps) only
+ * made for that build, google-apps only with the microG edition, each name once, chrome and webview never next to
+ * google-apps, at most UPDATE_ADDONS_MAX. The others go over any build. Errors: bad_request, wrong_base,
+ * addon_included. */
+const char *check_update_addons(const struct addon_zip *zips, int count, const char *flavor, const char *build);
+/* stage_addon for each of the count zips, in order; out->count says how many were tried (drop_addons cleans up). */
+const char *stage_addons(const char *folder, const struct addon_zip *zips, int count, copy_progress on_bytes,
+			 void *ctx, struct addon_set *out);
+/* commit_addon for every staged one: those that follow no build first, the build-bound ones last, so a failure never
+ * leaves an add-on made for the new build over the system of the build before. Errors: io. */
+const char *commit_addons(struct addon_set *set);
+/* drop_addon for every one still staged. */
+void drop_addons(struct addon_set *set);
 /* True when z was made for build (ro.system.build.date.utc), or when either is unknown (an add-on that names no build). */
 int is_addon_for_build(const struct addon_zip *z, const char *build);
 /* The add-on zip called name in dir, a folder of add-on zips as they are downloaded (lineage-pc-addons/ on the live USB

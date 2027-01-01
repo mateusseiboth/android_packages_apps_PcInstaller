@@ -411,9 +411,10 @@
     <string name="error_ntfs_hibernated">Windows в режиме гибернации или использует быстрый запуск. Запустите Windows, отключите быстрый запуск, завершите работу и повторите попытку.</string>
     <string name="error_ntfs_dirty">Windows должна сначала проверить этот раздел. Запустите Windows, завершите работу обычным образом и повторите попытку.</string>
     <string name="error_mount_failed_generic">Не удалось открыть раздел. Проверьте диск и попробуйте снова.</string>
-    <string name="error_download_no_room">Недостаточно свободного места, чтобы скачать обновление и дополнение с приложениями Google. Освободите место и попробуйте снова.</string>
+    <string name="error_download_no_room">Недостаточно свободного места, чтобы скачать обновление и его дополнения. Освободите место и попробуйте снова.</string>
     <string name="error_addon_not_found">Это дополнение сейчас недоступно. Попробуйте позже в разделе «Обновления системы».</string>
     <string name="offer_update_with_addon">Поставляется с дополнением приложений Google, поэтому сервисы Google Play, Play Маркет и ваши приложения Google сохранятся.</string>
+    <string name="offer_update_with_addons">Также обновляет эти дополнения: %1$s.</string>
     <string name="addon_setup_loading">Поиск дополнения…</string>
     <string name="addon_setup_size">Размер загрузки: %1$s</string>
     <string name="addon_setup_done">Установлено. Перезагрузите компьютер, чтобы начать пользоваться.</string>

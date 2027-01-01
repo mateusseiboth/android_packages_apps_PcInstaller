@@ -32,19 +32,23 @@ struct apply_job {
 	const char *current_build;      /* the running system's ro.system.build.date.utc */
 	int is_previous;                /* the running system is the previous one (pc.previous=1) */
 	const char *current_flavor;
-	/* update only, may be NULL: the google-apps add-on made for the update's build, written with it in the same apply
-	 * (the Google apps edition moves to the microG update plus that add-on; the microG edition with google-apps keeps
-	 * an add-on that matches its system, #735). Its fd stays the caller's. */
-	const struct addon_zip *addon;
+	/* update only, addon_count of them (addon.h UPDATE_ADDONS_MAX), may be NULL: the add-ons written with it in
+	 * the same apply. The google-apps add-on made for the update's build (the Google apps edition moves to the
+	 * microG update plus that add-on; the microG edition with google-apps keeps an add-on that matches its system,
+	 * #735), and every installed add-on the list has newer (gemini, chrome, webview, which go over any build).
+	 * Their fds stay the caller's. */
+	const struct addon_zip *addons;
+	int addon_count;
 	struct room_report *room;       /* may be NULL; written when run_apply fails with no_room */
 	char *loaders;                  /* may be NULL (16 bytes): how the ESP's loaders went, find_refresh_name(); empty
 	                                 * when the package carried none */
 };
 
-/* pkg is open (signature checked). With job->addon, the add-on is committed together with the staged system: when
- * either fails, neither is in place. Errors: not_installed, wrong_flavor, wrong_base (also an add-on made for another
- * build), bad_request (an add-on with a patch or a non-microG update), addon_included, no_room, bad_package, io,
- * mount_failed, menu_failed. Progress steps: prepare, kernel, system, boot, finish. */
+/* pkg is open (signature checked). With job->addons, the add-ons are committed together with the staged system
+ * (check_update_addons, commit_addons): when the system or one of them fails, the update is not in place. Errors:
+ * not_installed, wrong_flavor, wrong_base (also google-apps made for another build), bad_request (add-ons with a patch,
+ * google-apps with a non-microG update, the same add-on twice, too many), addon_included, addon_requires, no_room,
+ * bad_package, io, mount_failed, menu_failed. Progress steps: prepare, kernel, system, boot, finish. */
 int run_apply(const struct apply_job *job, struct package *pkg, install_progress progress, void *ctx,
 	      const char **error);
 /* Errors: bad_request (no such patch), io, mount_failed, menu_failed. */
