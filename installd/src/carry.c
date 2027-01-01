@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <sys/xattr.h>
 #include <unistd.h>
 
 #include "util.h"
@@ -121,10 +122,37 @@ static void save_wifi_store(const char *root, const char *wifi_store)
 	free(data);
 }
 
+/* What the carried files and their folders are labeled in the running system (system/sepolicy and device/pc
+ * file_contexts). Made here by this daemon, they took the install folder's pc_install_file, and under enforcing vold,
+ * logd and vold_prepare_subdirs could not even search /data/misc of the new install. */
+static const struct {
+	const char *rel;
+	const char *label;
+} CARRY_LABELS[] = {
+	{ "misc", "u:object_r:system_data_file:s0" },
+	{ "misc/pc-setup", "u:object_r:pc_setup_data_file:s0" },
+	{ CARRY_FILE, "u:object_r:pc_setup_data_file:s0" },
+	{ "misc/apexdata", "u:object_r:apex_module_data_file:s0" },
+	{ "misc/apexdata/com.android.wifi", "u:object_r:apex_wifi_data_file:s0" },
+	{ WIFI_FILE, "u:object_r:apex_wifi_data_file:s0" },
+};
+
+static void label_carry_files(const char *root)
+{
+	char path[PATH_MAX];
+	for (size_t i = 0; i < sizeof CARRY_LABELS / sizeof *CARRY_LABELS; i++) {
+		snprintf(path, sizeof path, "%s/%s", root, CARRY_LABELS[i].rel);
+		const char *label = CARRY_LABELS[i].label;
+		if (lsetxattr(path, "security.selinux", label, strlen(label) + 1, 0) && errno != ENOENT)
+			log_line("cannot label %s: %s", CARRY_LABELS[i].rel, strerror(errno));
+	}
+}
+
 int save_carry_files(const char *root, const char *blob, const char *wifi_store)
 {
 	if (!is_valid_carry(blob) || save_in(root, CARRY_FILE, blob, strlen(blob), SYSTEM_UID))
 		return -1;
 	save_wifi_store(root, wifi_store);
+	label_carry_files(root);
 	return 0;
 }
