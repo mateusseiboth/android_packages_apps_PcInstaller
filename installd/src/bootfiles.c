@@ -305,6 +305,9 @@ unsigned read_grub_caps(const char *menu_dir)
 	snprintf(esp, sizeof esp, "%s/../..", menu_dir);
 	snprintf(path, sizeof path, "%s/grubx64.efi", menu_dir);
 	unsigned caps = read_binary_caps(path);
+	/* The GRUB of 32-bit UEFI reads this menu too (#762), and updates do not replace it yet: only what both have. */
+	snprintf(path, sizeof path, "%s/" EFI_IA32_GRUB, menu_dir);
+	caps &= is_file(path) ? read_binary_caps(path) : ~0u;
 	if (!is_fallback_ours(esp))
 		return caps;
 	snprintf(path, sizeof path, "%s/" EFI_FALLBACK_DIR "/grubx64.efi", esp);

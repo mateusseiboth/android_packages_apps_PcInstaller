@@ -28,14 +28,19 @@ object AddonSetup {
         InstallError.DOWNLOAD_NO_ROOM to "no_room",
         InstallError.ADDON_NOT_FOUND to "not_found",
         InstallError.WRONG_FLAVOR to "wrong_flavor",
+        InstallError.ADDON_OTHER_BUILD to "other_build",
     )
 
     fun findResultCode(error: InstallError): String = RESULT_CODES[error] ?: "io"
 
-    /** The list's add-on of that name for this edition; an error when it is missing or made for another edition. */
-    fun findAddon(catalog: Catalog, name: String, flavor: String): DaemonResult<CatalogAddon> {
-        val addon = catalog.addons.firstOrNull { it.name == name && it.url.isNotEmpty() }
-            ?: return DaemonResult.Failed(InstallError.ADDON_NOT_FOUND)
+    /**
+     * The list's add-on of that name for this edition and this system's build (ro.system.build.date.utc); an error when
+     * it is missing, made for another edition, or build-bound and made for another build (CatalogAddon.isFor: #687).
+     */
+    fun findAddon(catalog: Catalog, name: String, flavor: String, build: String): DaemonResult<CatalogAddon> {
+        val named = catalog.addons.filter { it.name == name && it.url.isNotEmpty() }
+        if (named.isEmpty()) return DaemonResult.Failed(InstallError.ADDON_NOT_FOUND)
+        val addon = named.firstOrNull { it.isFor(build) } ?: return DaemonResult.Failed(InstallError.ADDON_OTHER_BUILD)
         if (addon.flavors.isNotEmpty() && flavor !in addon.flavors) return DaemonResult.Failed(InstallError.WRONG_FLAVOR)
         return DaemonResult.Ok(addon)
     }

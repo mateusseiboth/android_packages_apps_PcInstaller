@@ -308,13 +308,14 @@ int apply_bootloader(const struct sys_env *env, const struct sys_ops *ops, const
 
 /* ---- removing ------------------------------------------------------------------------- */
 
-/* The fallback loader goes only when it is ours. */
+/* The fallback loaders go only when they are ours. */
 static int remove_efi_menu(const struct sys_env *env, const struct menu_place *place, const char *dir)
 {
 	(void)env;
 	(void)place;
 	char esp[PATH_MAX];
 	snprintf(esp, sizeof esp, "%.*s", (int)(strlen(dir) - strlen("/" EFI_MENU_DIR)), dir);
+	remove_ia32_fallback(esp);
 	if (is_our_fallback(esp))
 		remove_fallback_files(esp);
 	return remove_tree(dir);

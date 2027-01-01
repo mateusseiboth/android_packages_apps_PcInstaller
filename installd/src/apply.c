@@ -415,7 +415,8 @@ static const char *receive_member(struct apply_run *r, const struct manifest_fil
 
 /* An add-on comes only with the microG update: the google-apps add-on made for that same build. With it the
  * Google apps edition moves to the microG edition without a start that lacks Google's apps (same GSF ID, same
- * Play Store data). */
+ * Play Store data), and the microG edition with google-apps replaces its add-on with the one of the new build
+ * (same file, plan_addon), so the new system never starts under the add-on of the build before (#735). */
 static const char *check_update(struct apply_run *r)
 {
 	const struct addon_zip *z = r->job->addon;

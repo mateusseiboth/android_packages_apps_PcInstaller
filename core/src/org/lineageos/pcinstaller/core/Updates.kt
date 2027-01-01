@@ -47,7 +47,23 @@ data class CatalogAddon(
 ) {
     /** What PackageDownload fetches; the add-on has no build, it is told by its version. */
     fun toEntry(language: String) = CatalogEntry(name, version, "", pickLanguage(title, language), url, size, sha256)
+
+    /**
+     * True when it can go over the system of systemBuild (ro.system.build.date.utc): it follows no build
+     * (BUILD_BOUND_ADDONS), or it was made for that one. Unknown builds never block, as in pc-installd's
+     * is_addon_for_build.
+     */
+    fun isFor(systemBuild: String): Boolean =
+        name !in BUILD_BOUND_ADDONS || build.isEmpty() || systemBuild.isEmpty() || build == systemBuild
 }
+
+/**
+ * The add-ons made for one system build: google-apps is made and published with every release (make_gapps_addon.sh),
+ * and one made for another build is never offered or downloaded; pc-installd refuses it too (addon_other_build). The
+ * google-apps add-on of 20261230-1648, downloaded by the first start setup of a 20261228-1403 install, stopped zygote
+ * at every start (#687). Gemini, Chrome and the WebView only add files and go over any build.
+ */
+val BUILD_BOUND_ADDONS = setOf(GOOGLE_APPS_ADDON)
 
 /** The text in the person's language, else English, else whatever the list has. */
 fun pickLanguage(texts: Map<String, String>, language: String): String =
@@ -121,31 +137,49 @@ object Updates {
      */
     fun findOffer(catalog: Catalog, running: RunningBuild, applied: List<Patch>, installed: List<Addon> = emptyList()): Offer {
         val feed = catalog.system?.takeIf { it.entry.url.isNotEmpty() && isNewer(it.entry.build, running.build) }
-        val route = feed?.let { findRoute(it, catalog.addons, running.flavor) }
+        val kept = GOOGLE_APPS_ADDON.takeIf { keepsGoogleApps(running, installed) }
+        val route = feed?.let { findRoute(it, catalog.addons, running.flavor, kept) }
         return Offer(
             update = feed?.entry?.takeIf { route != null },
             patches = catalog.patches.filter { it.url.isNotEmpty() && it.build == running.build && !isApplied(it, applied) },
-            addons = findAddonOffers(catalog.addons, running.flavor, installed),
+            addons = findAddonOffers(catalog.addons, running.flavor, installed, running.build),
             companion = route?.addon,
         )
     }
 
     /**
+     * The microG edition with the google-apps add-on (active, or waiting for a restart): its update must bring the
+     * add-on made for the update's build, as the Google apps edition's does. An update that went alone kept the add-on
+     * of the build before over the new system, which could stop at the boot animation (#735). A google-apps image the
+     * installer wrote without its json (bundled) cannot be replaced by pc-installd, so it is left as it is.
+     */
+    private fun keepsGoogleApps(running: RunningBuild, installed: List<Addon>): Boolean =
+        (running.googleApps || installed.any { it.name == GOOGLE_APPS_ADDON }) &&
+            installed.none { it.name == GOOGLE_APPS_ADDON && it.isBundled }
+
+    /**
      * How this edition takes the update: alone for the update's own edition, with the add-on requires names for
      * another one (made for the update's build, so the first start already has it); null when it cannot take it.
+     * kept: the build-bound add-on this install has (google-apps), which the update's own edition takes along too,
+     * made for the update's build; the update waits until the list has that one.
      */
-    fun findRoute(feed: SystemFeed, addons: List<CatalogAddon>, flavor: String): UpdateRoute? {
-        val name = feed.requires[flavor] ?: return UpdateRoute(null).takeIf { flavor == feed.flavor }
+    fun findRoute(feed: SystemFeed, addons: List<CatalogAddon>, flavor: String, kept: String? = null): UpdateRoute? {
+        val name = feed.requires[flavor] ?: kept?.takeIf { flavor == feed.flavor }
+            ?: return UpdateRoute(null).takeIf { flavor == feed.flavor }
         return addons.firstOrNull { it.name == name && it.url.isNotEmpty() && it.build == feed.entry.build }?.let(::UpdateRoute)
     }
 
-    /** Add-ons for this edition that are missing, or installed with an older version (an installed one without a version is left alone). */
-    fun findAddonOffers(addons: List<CatalogAddon>, flavor: String, installed: List<Addon>): List<AddonOffer> {
+    /**
+     * Add-ons for this edition that are missing, or installed with an older version (an installed one without a version
+     * is left alone). A build-bound add-on is offered only when made for systemBuild (CatalogAddon.isFor).
+     */
+    fun findAddonOffers(addons: List<CatalogAddon>, flavor: String, installed: List<Addon>, systemBuild: String = ""): List<AddonOffer> {
         val byName = installed.associateBy { it.name }
         return addons
             // The google-apps add-on carries Chrome and the WebView: with it installed their add-ons are not offered.
             .filter { !(it.name in INCLUDED_IN_GOOGLE_APPS && GOOGLE_APPS_ADDON in byName) }
             .filter { it.name.isNotEmpty() && it.url.isNotEmpty() && (it.flavors.isEmpty() || flavor in it.flavors) }
+            .filter { it.isFor(systemBuild) }
             // An add-on that needs another one (gemini needs google-apps) is offered once that one is installed.
             .filter { it.requires.all(byName::containsKey) }
             .mapNotNull { offerFor(it, byName[it.name]) }

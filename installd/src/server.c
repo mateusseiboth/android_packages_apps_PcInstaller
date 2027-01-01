@@ -78,6 +78,14 @@ static int ensure_running(struct server *s)
 	return s->running_state > 0 ? 0 : -1;
 }
 
+/* A drive that leaves with the live system (a USB stick) is out whole, its EFI partition too (#435). On the computer's
+ * own disk (an ISO file booted by Ventoy from a Windows partition, #755) only the partition holding the live system
+ * is: the disk stays, and its other partitions are what the person installs to. */
+static const char *find_source_mark(const struct server *s)
+{
+	return !s->src.part[0] || is_removable_disk(s->env, s->src.disk) ? s->src.disk : s->src.part;
+}
+
 static void refresh_partitions(struct server *s)
 {
 	s->count = find_partitions(s->env, s->ops, s->parts, MAX_PARTITIONS);
@@ -87,7 +95,7 @@ static void refresh_partitions(struct server *s)
 	 * there (an HP Pavilion with the ISO's files left on its Linux partition). */
 	apply_iso_marks(s->parts, s->count, s->src.iso_id);
 	if (s->src_found || s->src_state > 0) {
-		apply_source_mark(s->parts, s->count, s->src.disk);
+		apply_source_mark(s->parts, s->count, find_source_mark(s));
 		return;
 	}
 	apply_live_markers(s->parts, s->count);
@@ -685,6 +693,14 @@ static const char *check_addon_edition(const struct request *q, const struct add
 	return !strcmp(zip->name, GOOGLE_APPS_ADDON) && !strcmp(find_running_flavor(q->s->env), "gapps") ? "wrong_flavor" : NULL;
 }
 
+/* An add-on made for another build than the running system's (is_addon_allowed_on): the first start setup of a
+ * 20261228-1403 install downloaded the google-apps add-on of 20261230-1648, and zygote then died at every start (#687).
+ * The person updates the system first; its update brings the add-on of its own build. */
+static const char *check_addon_build(const struct apply_job *job, const struct addon_zip *zip)
+{
+	return is_addon_allowed_on(zip, job->current_build) ? NULL : "addon_other_build";
+}
+
 static const char *handle_apply_addon(const struct request *q)
 {
 	struct apply_job job;
@@ -692,6 +708,7 @@ static const char *handle_apply_addon(const struct request *q)
 	const char *error = open_running(q, &job);
 	error = error ? error : open_addon_zip(&zip, q->fd);
 	error = error ? error : check_addon_edition(q, &zip);
+	error = error ? error : check_addon_build(&job, &zip);
 	if (!error)
 		run_add_addon(&job, &zip, on_progress, (void *)q, &error);
 	q->s->count = 0; /* free space changed */

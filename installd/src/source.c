@@ -101,6 +101,7 @@ static void find_disk_behind_loops(const struct sys_env *env, const struct sys_o
 		if (!out->iso_id[0])
 			read_iso_id(env, dev, out->iso_id, sizeof out->iso_id);
 	}
+	snprintf(out->part, sizeof out->part, "%s", dev);
 	read_parent_name(env, dev, out->disk, sizeof out->disk);
 }
 

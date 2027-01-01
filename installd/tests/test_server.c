@@ -155,6 +155,32 @@ static void list_describes_each_partition(void)
 	fake_teardown();
 }
 
+/* An ISO file on a partition of the computer's own disk (Ventoy, #755): the disk stays when the live system ends, so
+ * only the partition holding the file is the live drive; the others are still targets. */
+static void a_live_system_on_an_internal_disk_greys_out_only_its_partition(void)
+{
+	setup_machine();
+	fake_partition("sdb", "sdb2", 2, 8192);
+	fake_device("sdb2", "mke2fs -q -F -t ext4");
+	send("LIST\n");
+	CHECK_STR(field(find_reply("PART", "name", "sdb1"), "source"), "1");
+	CHECK_STR(field(find_reply("PART", "name", "sdb2"), "source"), "0");
+	fake_teardown();
+}
+
+/* A USB drive leaves with the live system: every partition of it stays out, its EFI partition too (#435). */
+static void a_live_system_on_a_removable_disk_greys_out_the_whole_disk(void)
+{
+	setup_machine();
+	fake_partition("sdb", "sdb2", 2, 8192);
+	fake_device("sdb2", "mke2fs -q -F -t ext4");
+	fake_write("sys/devices/pci/block/sdb/removable", "1");
+	send("LIST\n");
+	CHECK_STR(field(find_reply("PART", "name", "sdb1"), "source"), "1");
+	CHECK_STR(field(find_reply("PART", "name", "sdb2"), "source"), "1");
+	fake_teardown();
+}
+
 static void a_partition_that_cannot_be_opened_says_so(void)
 {
 	setup_machine();
@@ -427,6 +453,8 @@ int main(void)
 	RUN(enroll_key_queues_the_key_for_mokmanager);
 	RUN(enroll_key_needs_the_key_and_uefi);
 	RUN(list_describes_each_partition);
+	RUN(a_live_system_on_an_internal_disk_greys_out_only_its_partition);
+	RUN(a_live_system_on_a_removable_disk_greys_out_the_whole_disk);
 	RUN(a_partition_that_cannot_be_opened_says_so);
 	RUN(check_validates_a_plan);
 	RUN(inspect_reports_an_existing_install);

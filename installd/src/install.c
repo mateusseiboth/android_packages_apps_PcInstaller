@@ -31,6 +31,9 @@
 /* shim starts our signed GRUB with Secure Boot on or off; older installs pointed at GRUB itself. */
 #define EFI_LOADER "\\EFI\\LineageOS\\shimx64.efi"
 #define OLD_EFI_LOADER "\\EFI\\LineageOS\\grubx64.efi"
+/* 32-bit UEFI (#762) starts our GRUB for i386-efi itself: there is no 32-bit shim (efifiles.h). */
+#define EFI_IA32_LOADER "\\EFI\\LineageOS\\" EFI_IA32_GRUB
+static const char *const EFI_LOADERS[] = { EFI_LOADER, EFI_IA32_LOADER };
 
 struct run {
 	const struct install_job *job;
@@ -157,6 +160,8 @@ static unsigned long long read_free_bytes(const char *dir, unsigned long long *c
 	return (unsigned long long)st.f_bavail * st.f_frsize;
 }
 
+static int is_ia32(const struct run *r) { return is_efi_ia32(r->job->env->sysfs); }
+
 /* A boot partition without room for our loaders (a full 100 MB Windows ESP, #574) stops the install here, before
  * anything is copied. One that does not mount now is left to the boot step, as before. */
 static const char *check_esp_room(struct run *r)
@@ -173,7 +178,8 @@ static const char *check_esp_room(struct run *r)
 		return NULL;
 	}
 	unsigned long long free = read_free_bytes(r->esp, &cluster);
-	unsigned long long need = find_efi_need(r->job->src->dir, r->esp, is_fallback_free(r->esp), cluster);
+	unsigned long long need = find_efi_need(r->job->src->dir, r->esp, is_fallback_free(r->esp), cluster) +
+				  (is_ia32(r) ? find_ia32_need(r->job->src->dir, r->esp, is_ia32_fallback_free(r->esp), cluster) : 0);
 	r->job->ops->umount(r->job->env, r->esp);
 	return cluster && free < need ? "esp_full" : NULL;
 }
@@ -546,20 +552,21 @@ static int save_boot_entry(struct run *r)
 		return -1;
 	if (read_part_table(r->job->env, r->job->esp->disk, &t) || find_efi_location(&t, r->job->esp->number, &loc))
 		return -1;
-	size_t n = build_load_option(option, sizeof option, BOOT_DESCRIPTION, &loc, EFI_LOADER);
+	size_t n = build_load_option(option, sizeof option, BOOT_DESCRIPTION, &loc, EFI_LOADERS[is_ia32(r)]);
 	size_t old_n = build_load_option(old, sizeof old, BOOT_DESCRIPTION, &loc, OLD_EFI_LOADER);
 	if (!n || !old_n || remove_boot_option(r->job->env->efivars, old, old_n) < 0)
 		return -1;
 	return apply_boot_entry(r->job->env->efivars, option, n, &number) ? -1 : 0;
 }
 
-/* Firmware that ignores boot entries starts EFI/BOOT/BOOTX64.EFI; we fill it only when free or ours. */
+/* Firmware that ignores boot entries starts EFI/BOOT/BOOTX64.EFI (BOOTIA32.EFI on 32-bit UEFI); we fill it only when
+ * free or ours. */
 static int save_esp_loaders(struct run *r)
 {
-	int is_free = is_fallback_free(r->esp);
-	if (save_efi_files(r->job->src->dir, r->esp))
+	int is_free = is_fallback_free(r->esp), is_ia32_free = is_ia32_fallback_free(r->esp);
+	if (save_efi_files(r->job->src->dir, r->esp) || (is_free && save_fallback_files(r->job->src->dir, r->esp)))
 		return -1;
-	return is_free ? save_fallback_files(r->job->src->dir, r->esp) : 0;
+	return is_ia32(r) ? save_ia32_files(r->job->src->dir, r->esp, is_ia32_free) : 0;
 }
 
 /* Less than this left after a copy that failed: it ran out of room. */

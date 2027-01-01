@@ -173,8 +173,8 @@ the device tree only adds both to `PRODUCT_PACKAGES`.
     "Kernel options" (`options=` in `boot-menu.conf`, up to 255 characters, the same characters as an entry's
     parameters) is the supported place for the person's own kernel options (`i915.enable_psr=0
     i915.enable_dc=0`): every rebuild appends them to the kernel line of each install's own entry, of its
-    previous system and of its entry without KernelSU (and of the copies), before the entry's own `params=`; safe graphics
-    and debug start as they are. A PC that needs `nouveau.modeset=0` (there is no NVIDIA entry any more) puts it here. Kernel arguments need nothing from GRUB, so they work with any GRUB on the ESP. Options typed
+    previous system and of its entry without KernelSU (and of the copies), before the entry's own `params=`; safe graphics,
+    without system changes and debug start as they are. A PC that needs `nouveau.modeset=0` (there is no NVIDIA entry any more) puts it here. Kernel arguments need nothing from GRUB, so they work with any GRUB on the ESP. Options typed
     into `grub.cfg` by hand are not imported (an older grub.cfg made that bring pc.previous=1 into the normal
     entry): they are lost on the next rebuild, so type them in the startup menu page.
 
@@ -265,6 +265,14 @@ UEFI
 Boot#### + BootOrder             UEFI entry "LineageOS" starting shimx64.efi, first in the boot order (reused on
                                  reinstall; the older entry that started grubx64.efi directly is removed)
 
+32-bit UEFI on a 64-bit PC (fw_platform_size 32: Bay Trail tablets, #762), besides the above
+<ESP>/EFI/LineageOS/grubia32.efi GRUB for i386-efi from the live folder, unsigned (no 32-bit shim, so Secure Boot
+                                 off); it starts the 64-bit kernel and reads the same grub.cfg
+<ESP>/EFI/BOOT/BOOTIA32.EFI      the same GRUB, only when BOOTIA32.EFI did not exist or is ours (identical to
+                                 EFI/LineageOS/grubia32.efi); removed with the last menu
+Boot#### + BootOrder             the entry "LineageOS" starts grubia32.efi instead of shimx64.efi
+                                 Updates do not replace grubia32.efi yet; the menus only use what both GRUBs can do.
+
 BIOS
 sector 0 of the target disk      GRUB's boot.img; partition table and disk id kept, old boot code saved
 core.img                         in the GPT BIOS boot partition, else the free sectors before the first
@@ -278,7 +286,8 @@ Every menu directory (EFI/LineageOS, pc-grub)
                                  , the previous system (pc.previous=1, with kernel.old/initrd.old.img when kept;
                                  --id lineage-<id>-previous, for the start check), without KernelSU (pc.ksu=0:
                                  pc-init loads KernelSU's module on every other start; --id lineage-<id>-noksu, so
-                                 the kernel options reach it)
+                                 the kernel options reach it), without system changes (pc.rw=0: pc-init leaves out
+                                 what root wrote to the system, system-rw/ in the install folder)
                                  and adb over the network (androidboot.pc.adb=1: a root shell from the PC itself
                                  through adb connect 127.0.0.1:5555)
     grub.cfg                     rebuilt from all entries + the other systems found + (UEFI) firmware settings
@@ -398,7 +407,8 @@ With add-ons from the USB drive laid over the live session, `/` is an overlay wi
 (the source, or behind the ISO's loop device for an ISO file on Ventoy) is mounted at `/mnt/pc-installd/stick` only to
 look into `lineage-pc-addons/`, read-only or, when pc-init keeps it read-write for the boot logs, read-write.
 The ISO must hold `<folder>/{kernel,initrd.img,system.img,grubx64.efi,shimx64.efi,mmx64.efi,
-ENROLL_THIS_KEY_IN_MOKMANAGER.der,install-live.id}` and `<folder>/grub-pc/{boot.img,core.img,i386-pc/}`.
+ENROLL_THIS_KEY_IN_MOKMANAGER.der,install-live.id}` and `<folder>/grub-pc/{boot.img,core.img,i386-pc/}`; an install on
+32-bit UEFI also needs `<folder>/grubia32.efi`.
 
 **Installed system.** `pc.src=` and `pc.id=` come from `/proc/cmdline`; the install's partition is the device
 behind `/` (through its loop device for `system.img`). A live USB drive is any other partition holding
@@ -444,6 +454,15 @@ A loop device's backing device is `lo_rdevice` of `LOOP_GET_STATUS64` when its b
 node `/dev/sdX`, whose `lo_device` is the tmpfs of `/dev` (major 0, no block device): reading only `lo_device` still ended the
 chain at `loop0` on a stick written with dd or Linux Mint's USB image writer, and the install took the stick's EFI
 partition again (20261224-2034, Lenovo E41-25). Ventoy was not affected (its ISO is a file on the stick's partition).
+
+**An ISO file on the computer's own disk (#755).** Ventoy also boots an ISO file kept on an internal disk (a Windows
+or data partition), and pc-init then finds the live system on that disk. Marking the whole disk at the end of the loop
+chain made the internal SSD of a Dell Latitude 5490 "the LineageOS USB drive", with every partition greyed out and no
+place left to install. Only a drive that leaves with the live system (removable, on USB or an SD card,
+`is_removable_disk`) is now out whole, its EFI partition too; on the computer's own disk only the partition at the end of
+the chain (`live_source.part`, the one holding the ISO file or the live folder) is the source. The disk itself still
+shows as the live drive in the app, so formatting it, creating a partition in its free space and shrinking its
+partitions stay refused.
 
 **The live drive by its ISO, not its name (#574).** A stick that is reset or plugged in again comes back under another
 name, while the loop devices of the live system still point at the old one. On the way along the loop chain pc-installd
@@ -552,8 +571,18 @@ names more, is `bad_package`). The `gemini` add-on (Gemini and Magic Pointer, de
 keeps `requires`, `ADDONS` reports it (`requires=`), and `REMOVE_ADDON` of `google-apps` removes every add-on that
 requires it in the same call (the app's dialog names them, `Updates.findDependents`). System updates offers an add-on
 whose `updates.json` entry has `"requires"` only once those add-ons are installed (`Updates.findAddonOffers`).
+**Add-ons made for one build.** `google-apps` is made and published with every release, for that release's system
+(`addon.json` `build`, the `ro.system.build.date.utc` it was made for; `BUILD_BOUND_ADDONS` in `Updates.kt`, `BUILD_BOUND`
+in `addon.c`). `APPLY_PACKAGE` refuses it over a running system of another build with `addon_other_build`, the first
+start setup (`AddonSetup.findAddon`) refuses it before the download, and System updates offers it only when made for the
+running build (`CatalogAddon.isFor`). The first start setup of a 20261228-1403 install once took the add-on of
+20261230-1648, and zygote died at every start (#687). An update of the microG edition with `google-apps` installed
+brings the `google-apps` add-on of its own build in the same apply, like the Google apps edition's (`Updates.findRoute`
+`kept`): without it the add-on of the build before stayed over the new system (#735). The update is offered once the
+list has that add-on. pc-init also leaves out, at boot, an installed add-on made for another build that replaces files
+of the system (device README, `is_foreign_layer`). `gemini`, `chrome` and `webview` only add files and go over any build.
 
-**An update with its add-on (the Google apps edition moving to microG).** `APPLY_PACKAGE` of an update takes a second
+**An update with its add-on (the Google apps edition moving to microG, or the microG edition keeping google-apps).** `APPLY_PACKAGE` of an update takes a second
 descriptor on the same write: the add-on zip that goes in with it (`job.addon`, `apply.h`). Only the `google-apps`
 add-on with a microG update (`bad_request` otherwise), and only the one made for the update's build: its `addon.json`
 `build` must equal the manifest's `build` (`wrong_base`; `make_addon.py --build`). The microG update is then accepted on a
@@ -705,7 +734,8 @@ the signature is `openssl dgst -sha256 -sign developer.key -out manifest.sig man
 hint), `mount_failed_generic` (any other file system), `copy_failed`, `data_failed`,
 `esp_failed`, `esp_full` (the ESP has no room for the loaders), `efi_failed`, `boot_failed`, `menu_failed`, `no_loaders`, `io_error`, `not_installed`, `running_system`, `previous_running`,
 `no_update_source`, `no_menu`, and for the package commands `bad_package`, `bad_signature`, `no_certificate`, `bad_key` (developer mode),
-`wrong_flavor`, `wrong_base`, `no_room`, `io`, and for add-ons `addon_included`, `addon_requires` and `addon_not_found` (`INSTALL addon=` without a
+`wrong_flavor`, `wrong_base`, `no_room`, `io`, and for add-ons `addon_included`, `addon_requires`, `addon_other_build`
+(a build-bound add-on made for another build) and `addon_not_found` (`INSTALL addon=` without a
 descriptor and no such zip on the USB drive). The app adds `google_apps_offline` and `google_apps_missing` (the
 install's Google apps choice: the online list cannot be reached, or has no add-on for this build), `daemon_unreachable`, `file_unreadable` (the
 picked file cannot be opened), `network` and `catalog_unreadable` (the online list), `download_failed` and

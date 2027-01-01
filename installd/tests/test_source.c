@@ -49,6 +49,7 @@ static void finds_and_mounts_the_live_source(void)
 	CHECK(!find_live_source(&fake_env, &FAKE_OPS, &s));
 	CHECK_STR(s.name, "sdb1");
 	CHECK_STR(s.disk, "sdb");
+	CHECK_STR(s.part, "sdb1");
 	CHECK_STR(s.folder, "lineage");
 	CHECK(!mount_live_source(&fake_env, &FAKE_OPS, &s));
 	CHECK(s.sizes.kernel == 8 && s.sizes.initrd == 4 && s.sizes.system == 3ULL << 30 && s.sizes.grub == 2);

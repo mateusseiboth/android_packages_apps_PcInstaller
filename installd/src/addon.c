@@ -230,6 +230,18 @@ int is_addon_for_build(const struct addon_zip *z, const char *build)
 	return !*build || !*z->build || !strcmp(z->build, build);
 }
 
+/* The add-ons made for one system build (PcInstaller core BUILD_BOUND_ADDONS): the google-apps add-on of 20261230-1648
+ * laid over a 20261228-1403 install stopped zygote at every start (#687). */
+static const char *const BUILD_BOUND[] = { GOOGLE_APPS_ADDON };
+
+int is_addon_allowed_on(const struct addon_zip *z, const char *build)
+{
+	for (size_t i = 0; i < sizeof BUILD_BOUND / sizeof *BUILD_BOUND; i++)
+		if (!strcmp(z->name, BUILD_BOUND[i]))
+			return is_addon_for_build(z, build);
+	return 1;
+}
+
 /* ---- add-on zips in a folder (the live USB drive's lineage-pc-addons/) ------------------ */
 
 static int is_zip_name(const char *file)

@@ -26,6 +26,14 @@ static const struct copy FALLBACK_FILES[] = {
 	{ "mmx64.efi", "mmx64.efi" },
 };
 
+static const struct copy IA32_MENU_FILES[] = {
+	{ EFI_IA32_GRUB, EFI_IA32_GRUB },
+};
+
+static const struct copy IA32_FALLBACK_FILES[] = {
+	{ EFI_IA32_GRUB, EFI_IA32_FALLBACK },
+};
+
 #define COUNT(a) (sizeof a / sizeof *a)
 
 static const char *build_path(const char *dir, const char *sub, const char *name)
@@ -142,4 +150,46 @@ void remove_fallback_files(const char *esp)
 	unlink(build_path(esp, EFI_FALLBACK_DIR, "grub.cfg"));
 	snprintf(dir, sizeof dir, "%s/%s", esp, EFI_FALLBACK_DIR);
 	rmdir(dir);
+}
+
+/* ---- 32-bit UEFI ----------------------------------------------------------------------- */
+
+int is_efi_ia32(const char *sysfs)
+{
+	char path[PATH_MAX];
+	unsigned long long bits = 0;
+	snprintf(path, sizeof path, "%s/firmware/efi/fw_platform_size", sysfs);
+	return !read_u64(path, &bits) && bits == 32;
+}
+
+static int is_our_ia32_fallback(const char *esp)
+{
+	return is_same_file(build_path(esp, EFI_FALLBACK_DIR, EFI_IA32_FALLBACK), build_path(esp, EFI_MENU_DIR, EFI_IA32_GRUB));
+}
+
+int is_ia32_fallback_free(const char *esp)
+{
+	struct stat st;
+	return lstat(build_path(esp, EFI_FALLBACK_DIR, EFI_IA32_FALLBACK), &st) || is_our_ia32_fallback(esp);
+}
+
+int save_ia32_files(const char *src_dir, const char *esp, int with_fallback)
+{
+	if (copy_all(src_dir, esp, EFI_MENU_DIR, IA32_MENU_FILES, COUNT(IA32_MENU_FILES)))
+		return -1;
+	return with_fallback ? copy_all(src_dir, esp, EFI_FALLBACK_DIR, IA32_FALLBACK_FILES, COUNT(IA32_FALLBACK_FILES)) : 0;
+}
+
+unsigned long long find_ia32_need(const char *src_dir, const char *esp, int with_fallback, unsigned long long cluster)
+{
+	cluster = cluster ? cluster : 512;
+	unsigned long long fallback = with_fallback ? find_copy_need(src_dir, esp, EFI_FALLBACK_DIR, IA32_FALLBACK_FILES,
+								      COUNT(IA32_FALLBACK_FILES), cluster) : 0;
+	return find_copy_need(src_dir, esp, EFI_MENU_DIR, IA32_MENU_FILES, COUNT(IA32_MENU_FILES), cluster) + fallback;
+}
+
+void remove_ia32_fallback(const char *esp)
+{
+	if (is_our_ia32_fallback(esp))
+		unlink(build_path(esp, EFI_FALLBACK_DIR, EFI_IA32_FALLBACK));
 }
