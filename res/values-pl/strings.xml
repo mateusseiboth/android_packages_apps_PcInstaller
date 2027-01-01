@@ -547,6 +547,7 @@
     <string name="firmware_result_unknown">Wersja %1$s</string>
     <string name="firmware_unavailable">Aktualizacje oprogramowania układowego nie odpowiadają. Wyłącz i ponownie włącz przełącznik.</string>
     <string name="firmware_check_failed">Nie udało się pobrać listy aktualizacji. Sprawdź połączenie z internetem i spróbuj ponownie.</string>
+    <string name="firmware_check_rejected">Nie udało się sprawdzić listy aktualizacji. Spróbuj później.</string>
     <string name="firmware_download_failed">Nie udało się pobrać aktualizacji. Sprawdź połączenie z internetem i spróbuj ponownie.</string>
     <string name="firmware_install_failed">Nie udało się zainstalować aktualizacji. Spróbuj później.</string>
     <string name="firmware_installed">Aktualizacja została zainstalowana.</string>

@@ -2,8 +2,10 @@ package org.lineageos.pcinstaller
 
 import android.os.ParcelFileDescriptor
 import android.os.ServiceManager
+import android.os.ServiceSpecificException
 import android.os.SystemClock
 import android.os.SystemProperties
+import android.util.Log
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -17,11 +19,13 @@ import org.freedesktop.fwupd.FwupdRelease
 import org.freedesktop.fwupd.FwupdRequest
 import org.freedesktop.fwupd.IFwupd
 import org.freedesktop.fwupd.IFwupdEventListener
+import org.lineageos.pcinstaller.core.FirmwareCheck
 import org.lineageos.pcinstaller.core.FirmwareDevice
 import org.lineageos.pcinstaller.core.FirmwareFlags
 import org.lineageos.pcinstaller.core.FirmwareHistory
 import org.lineageos.pcinstaller.core.FirmwareHistoryEntry
 import org.lineageos.pcinstaller.core.FirmwareList
+import org.lineageos.pcinstaller.core.FirmwareRefresh
 import org.lineageos.pcinstaller.core.FirmwareRelease
 
 /**
@@ -32,6 +36,7 @@ import org.lineageos.pcinstaller.core.FirmwareRelease
  * blocks; run them off the main thread.
  */
 object FirmwareRepository {
+    private const val TAG = "PcFirmware"
     private const val SERVICE = "org.freedesktop.fwupd.IFwupd/default"
     private const val SWITCH = "persist.sys.pc.firmware"
     /** In the image only when the build had out/pc-fwupd (device.mk). */
@@ -80,18 +85,32 @@ object FirmwareRepository {
     }.getOrDefault(emptyList())
 
     /**
-     * The LVFS metadata: firmware.xml.zst and its .jcat signature from the "lvfs" remote's addresses, downloaded into
-     * dir and handed to fwupd, which checks the signature before it uses them.
+     * The LVFS metadata: the .jcat signature, then firmware.xml.xz from the "lvfs" remote's addresses, downloaded into
+     * dir and handed to fwupd, which checks the signature before it uses them. A signature fwupd already has means the
+     * metadata did not change (fwupd refuses metadata that is not newer). Every failure is logged with its reason.
      */
-    fun refresh(fwupd: IFwupd, dir: File): Boolean {
-        val remote = fwupd.remotes.firstOrNull { it.id == LVFS } ?: return false
-        val dataUrl = remote.metadataUri ?: return false
-        val signatureUrl = remote.metadataUriSig ?: return false
+    fun refresh(fwupd: IFwupd, dir: File): FirmwareCheck {
+        val remote = fwupd.remotes.firstOrNull { it.id == LVFS } ?: return rejected("no $LVFS remote")
+        val dataUrl = remote.metadataUri ?: return rejected("$LVFS has no metadata address")
+        val signatureUrl = remote.metadataUriSig ?: return rejected("$LVFS has no signature address")
         dir.mkdirs()
         val data = File(dir, "metadata")
         val signature = File(dir, "metadata.jcat")
-        val isDownloaded = download(dataUrl, data, METADATA_MAX) && download(signatureUrl, signature, METADATA_MAX)
-        return isDownloaded && runCatching { updateMetadata(fwupd, remote.id, data, signature) }.isSuccess
+        if (!download(signatureUrl, signature, METADATA_MAX)) return FirmwareCheck.DOWNLOAD_FAILED
+        if (FirmwareRefresh.isCurrent(signature.readBytes(), remote.checksumSig)) return FirmwareCheck.CURRENT
+        if (!download(dataUrl, data, METADATA_MAX)) return FirmwareCheck.DOWNLOAD_FAILED
+        return try {
+            updateMetadata(fwupd, remote.id, data, signature)
+            FirmwareCheck.UPDATED
+        } catch (e: ServiceSpecificException) {
+            Log.w(TAG, "fwupd refused the $LVFS metadata (error ${e.errorCode}): ${e.message}")
+            FirmwareRefresh.checkOf(e.errorCode)
+        }
+    }
+
+    private fun rejected(reason: String): FirmwareCheck {
+        Log.w(TAG, "check for updates: $reason")
+        return FirmwareCheck.REJECTED
     }
 
     /** One update, after the person confirmed it: its cabinet file downloaded into dir, then installed by fwupd. */
@@ -100,7 +119,8 @@ object FirmwareRepository {
         dir.mkdirs()
         val cabinet = File(dir, "firmware.cab")
         if (!download(release.location, cabinet, CABINET_MAX)) return InstallStep.DOWNLOAD_FAILED
-        val isInstalled = runCatching { installFile(fwupd, device.id, cabinet) }.isSuccess
+        val isInstalled = runCatching { installFile(fwupd, device.id, cabinet) }
+            .onFailure { Log.w(TAG, "fwupd refused the update of ${device.name}", it) }.isSuccess
         cabinet.delete()
         return InstallStep.DONE.takeIf { isInstalled } ?: InstallStep.INSTALL_FAILED
     }
@@ -168,7 +188,10 @@ object FirmwareRepository {
         } finally {
             connection.disconnect()
         }
-    }.onFailure { file.delete() }.isSuccess
+    }.onFailure {
+        Log.w(TAG, "download of $url failed", it)
+        file.delete()
+    }.isSuccess
 
     private fun copyAtMost(input: InputStream, output: OutputStream, max: Long) {
         val buffer = ByteArray(BUFFER)

@@ -694,8 +694,11 @@ firmware of the computer and its devices with upstream fwupd's binder daemon, wh
   `vendor.fwupd` once that ran. Turning the switch off stops the daemon and runs `pc-installd --umount-esp`.
 - **The page** (`FirmwareScreen.kt`, `FirmwareViewModel`, `FirmwareRepository`; pure parts in `core/.../Firmware.kt`):
   the devices fwupd can update (updates first, the most urgent first), "Check for updates" (the app downloads the LVFS
-  metadata and its signature from the `lvfs` remote's addresses and hands both to `updateMetadata`), and the history
-  of installed updates. The app talks to `org.freedesktop.fwupd.IFwupd/default` through the Java stubs of
+  signature from the `lvfs` remote's addresses; when its checksum is the remote's `checksumSig` the metadata did not
+  change and nothing else happens, as in fwupd's own client, since fwupd refuses metadata that is not newer; otherwise
+  it downloads the metadata and hands both to `updateMetadata`), and the history of installed updates. A failed
+  download says to check the internet connection; metadata fwupd refuses gets its own message, and both write the
+  real reason (the exception, or fwupd's error code and text) to logcat with the tag `PcFirmware` (#797). The app talks to `org.freedesktop.fwupd.IFwupd/default` through the Java stubs of
   `external/fwupd`'s `aidl_interface` (`org.freedesktop.fwupd-V1-java`); fwupd accepts the system uid of any user
   (fork commit "binder: also authorize the Android system uid").
 - **Every update asks first**: a dialog with the download size, the release notes and what happens after it (the
