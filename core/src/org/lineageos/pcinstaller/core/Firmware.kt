@@ -1,5 +1,7 @@
 package org.lineageos.pcinstaller.core
 
+import java.security.MessageDigest
+
 /*
  * System updates > Firmware (README, "Firmware updates"): what the page knows about fwupd's devices and updates,
  * the order it shows them in, the battery check before an update and what each result means. Plain Kotlin, no
@@ -116,12 +118,48 @@ object FirmwarePower {
     }
 }
 
+/** How "Check for updates" ended (FirmwareRepository.refresh). */
+enum class FirmwareCheck { UPDATED, CURRENT, DOWNLOAD_FAILED, REJECTED }
+
+object FirmwareRefresh {
+    /** fwupd's FWUPD_ERROR_NOTHING_TO_DO (libfwupd/fwupd-error.rs): the metadata is not newer than the one it has. */
+    const val NOTHING_TO_DO = 9
+
+    /** fwupd_checksum_guess_kind: the checksum's length names its algorithm, SHA-1 otherwise. */
+    private val ALGORITHMS = mapOf(32 to "MD5", 40 to "SHA-1", 64 to "SHA-256", 96 to "SHA-384", 128 to "SHA-512")
+
+    private val MESSAGES = mapOf(
+        FirmwareCheck.DOWNLOAD_FAILED to FirmwareMessage.CHECK_FAILED,
+        FirmwareCheck.REJECTED to FirmwareMessage.CHECK_REJECTED,
+    )
+
+    /**
+     * The signature fwupd already has (its remote's checksumSig) means the metadata did not change: fwupd's own client
+     * skips the refresh then, because fwupd refuses metadata that is not newer.
+     */
+    fun isCurrent(signature: ByteArray, checksumSig: String?): Boolean {
+        if (checksumSig.isNullOrEmpty()) return false
+        val algorithm = ALGORITHMS[checksumSig.length] ?: "SHA-1"
+        return hexOf(MessageDigest.getInstance(algorithm).digest(signature)).equals(checksumSig, ignoreCase = true)
+    }
+
+    /** fwupd's error code for a refused updateMetadata. */
+    fun checkOf(errorCode: Int): FirmwareCheck =
+        FirmwareCheck.CURRENT.takeIf { errorCode == NOTHING_TO_DO } ?: FirmwareCheck.REJECTED
+
+    fun messageOf(check: FirmwareCheck): FirmwareMessage? = MESSAGES[check]
+
+    private fun hexOf(bytes: ByteArray): String = bytes.joinToString("") { "%02x".format(it) }
+}
+
 /** What the page tells the person after something it did. */
 enum class FirmwareMessage {
     /** The service did not answer after the switch went on. */
     UNAVAILABLE,
-    /** The list of updates could not be downloaded or read. */
+    /** The list of updates could not be downloaded. */
     CHECK_FAILED,
+    /** The list was downloaded, but the service refused it (its reason is in the log, tag PcFirmware). */
+    CHECK_REJECTED,
     /** The update file could not be downloaded. */
     DOWNLOAD_FAILED,
     INSTALL_FAILED,

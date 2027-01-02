@@ -59,6 +59,7 @@ private val AFTER_TEXTS = mapOf(
 private val MESSAGE_TEXTS = mapOf(
     FirmwareMessage.UNAVAILABLE to R.string.firmware_unavailable,
     FirmwareMessage.CHECK_FAILED to R.string.firmware_check_failed,
+    FirmwareMessage.CHECK_REJECTED to R.string.firmware_check_rejected,
     FirmwareMessage.DOWNLOAD_FAILED to R.string.firmware_download_failed,
     FirmwareMessage.INSTALL_FAILED to R.string.firmware_install_failed,
     FirmwareMessage.INSTALLED to R.string.firmware_installed,
@@ -66,7 +67,8 @@ private val MESSAGE_TEXTS = mapOf(
 )
 
 private val ERROR_MESSAGES = setOf(
-    FirmwareMessage.UNAVAILABLE, FirmwareMessage.CHECK_FAILED, FirmwareMessage.DOWNLOAD_FAILED, FirmwareMessage.INSTALL_FAILED,
+    FirmwareMessage.UNAVAILABLE, FirmwareMessage.CHECK_FAILED, FirmwareMessage.CHECK_REJECTED, FirmwareMessage.DOWNLOAD_FAILED,
+    FirmwareMessage.INSTALL_FAILED,
 )
 
 private val RESULT_TEXTS = mapOf(

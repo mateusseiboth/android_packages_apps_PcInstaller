@@ -15,9 +15,11 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.freedesktop.fwupd.IFwupd
 import org.lineageos.pcinstaller.core.FirmwareAfter
+import org.lineageos.pcinstaller.core.FirmwareCheck
 import org.lineageos.pcinstaller.core.FirmwareDevice
 import org.lineageos.pcinstaller.core.FirmwareMessage
 import org.lineageos.pcinstaller.core.FirmwarePower
+import org.lineageos.pcinstaller.core.FirmwareRefresh
 import org.lineageos.pcinstaller.core.FirmwareState
 import org.lineageos.pcinstaller.core.PowerState
 
@@ -74,8 +76,8 @@ class FirmwareViewModel(application: Application) : AndroidViewModel(application
     private fun load(refresh: Boolean) = runTask {
         val service = fwupd ?: FirmwareRepository.connect()?.also(::attach)
             ?: return@runTask state.value.copy(message = FirmwareMessage.UNAVAILABLE)
-        val isChecked = !refresh || FirmwareRepository.refresh(service, dir)
-        reload(service).copy(message = FirmwareMessage.CHECK_FAILED.takeIf { !isChecked })
+        val check = FirmwareCheck.CURRENT.takeUnless { refresh } ?: FirmwareRepository.refresh(service, dir)
+        reload(service).copy(message = FirmwareRefresh.messageOf(check))
     }
 
     private fun attach(service: IFwupd) {

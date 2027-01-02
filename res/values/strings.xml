@@ -562,6 +562,7 @@
     <string name="firmware_result_unknown">Version %1$s</string>
     <string name="firmware_unavailable">Firmware updates are not responding. Turn the switch off and on again.</string>
     <string name="firmware_check_failed">Could not get the list of updates. Check the internet connection and try again.</string>
+    <string name="firmware_check_rejected">The list of updates could not be checked. Try again later.</string>
     <string name="firmware_download_failed">Could not download the update. Check the internet connection and try again.</string>
     <string name="firmware_install_failed">The update could not be installed. Try again later.</string>
     <string name="firmware_installed">The update is installed.</string>
