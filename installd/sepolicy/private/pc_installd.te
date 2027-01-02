@@ -75,7 +75,8 @@ allow pc_installd { e2fs_exec fsck_exec }:file rx_file_perms;
 # mke2fs first asks whether the image is in use: /proc/swaps and a stat of every mounted device (the system's dm devices
 # among them).
 allow pc_installd proc_swaps:file r_file_perms;
-allow pc_installd dm_device:blk_file getattr;
+# The live ISO's CD and the USB drives vold mounted are among them (/dev/block/vold/public:*, cycle 23).
+allow pc_installd { dm_device vold_device }:blk_file getattr;
 
 # The running system: build.prop and the editions' apps (/system), the live session's Wi-Fi networks carried into the
 # installed system, and the package cache the update invalidates.
